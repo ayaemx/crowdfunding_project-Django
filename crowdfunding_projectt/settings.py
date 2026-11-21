@@ -1,311 +1,264 @@
 """
-Django settings for crowdfunding_projectt project.
+Django settings.
+
+Everything secret or environment-specific comes from environment variables, so the
+same code runs locally and in production. Copy `.env.example` to `.env` for local use.
+Nothing secret belongs in this file.
 """
 
 import os
 from pathlib import Path
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-i7pm5hrnm+fou1-=u5kiprp_fe#i6*1-4)ji8+$drejz_0bc@n'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+def load_dotenv(path: Path) -> None:
+    """Tiny .env loader (KEY=value lines) so local setup needs no extra package."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
-# FIXED: Docker-compatible ALLOWED_HOSTS
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0', 'web', '*']
 
-# Application definition
+load_dotenv(BASE_DIR / ".env")
+
+
+def env(name: str, default=None):
+    return os.environ.get(name, default)
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return env(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
+
+
+DEBUG = env_bool("DJANGO_DEBUG", False)
+TESTING = env_bool("DJANGO_TESTING", False)
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if DEBUG or TESTING:
+        SECRET_KEY = "dev-only-insecure-key-never-use-in-production"
+    else:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is off.")
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1" if DEBUG or TESTING else "")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# Public URL of the site, used in activation and password-reset emails.
+SITE_URL = env("SITE_URL", "http://localhost:5173").rstrip("/")
+SITE_NAME = env("SITE_NAME", "Sanad")
+
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-    # Your apps
-    'users.apps.UsersConfig',
-    'projects.apps.ProjectsConfig',
-    'categories.apps.CategoriesConfig',
-    'comments.apps.CommentsConfig',
-    'tags.apps.TagsConfig',
-    'home.apps.HomeConfig',
-    # Third-party apps
-    'rest_framework',
-    'rest_framework.authtoken',
-    'corsheaders',
-    'django_extensions',
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "users.apps.UsersConfig",
+    "projects.apps.ProjectsConfig",
+    "categories.apps.CategoriesConfig",
+    "comments.apps.CommentsConfig",
+    "tags.apps.TagsConfig",
+    "home.apps.HomeConfig",
+    "moderation.apps.ModerationConfig",
+    "assistant.apps.AssistantConfig",
 ]
 
-# Custom User Model
-AUTH_USER_MODEL = 'users.User'
-
-AUTHENTICATION_BACKENDS = [
-    'django.contrib.auth.backends.ModelBackend',
-]
+AUTH_USER_MODEL = "users.User"
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    # FIXED: Correct middleware paths
-    'crowdfunding_projectt.middleware.UserActivityMiddleware',
-    'crowdfunding_projectt.middleware.RecommendationMiddleware',
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "crowdfunding_projectt.security.SecurityHeadersMiddleware",
 ]
 
-ROOT_URLCONF = 'crowdfunding_projectt.urls'
+ROOT_URLCONF = "crowdfunding_projectt.urls"
+
+# The React build (frontend/dist) is served by Django in production, so the app
+# and the API share one origin: cookies stay first-party and no CORS is needed.
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
 
 TEMPLATES = [
     {
-        'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [os.path.join(BASE_DIR, 'templates')],
-        'APP_DIRS': True,
-        'OPTIONS': {
-            'context_processors': [
-                'django.template.context_processors.debug',
-                'django.template.context_processors.request',
-                'django.contrib.auth.context_processors.auth',
-                'django.contrib.messages.context_processors.messages',
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates", FRONTEND_DIST],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = 'crowdfunding_projectt.wsgi.application'
+WSGI_APPLICATION = "crowdfunding_projectt.wsgi.application"
 
-# FIXED: Database configuration for Docker
-try:
+# --- Database: SQLite locally, Postgres when DATABASE_URL is set ---------------
+if env("DATABASE_URL"):
     import dj_database_url
-    if os.environ.get('DATABASE_URL'):
-        # Docker PostgreSQL configuration
-        DATABASES = {
-            'default': dj_database_url.parse(os.environ.get('DATABASE_URL'))
-        }
-    else:
-        # Local SQLite configuration
-        DATABASES = {
-            'default': {
-                'ENGINE': 'django.db.backends.sqlite3',
-                'NAME': BASE_DIR / 'db.sqlite3',
-            }
-        }
-except ImportError:
-    # Fallback to SQLite if dj_database_url is not available
+
     DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
+        "default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=600, conn_health_checks=True)
     }
+else:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 
-# Password validation
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Passwords ------------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # links expire after 24 hours
 
-# Email Configuration
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'aya3mad2002@gmail.com'
-EMAIL_HOST_PASSWORD = 'ytdv ausw sobd udvr'
-DEFAULT_FROM_EMAIL = 'Crowdfunding <aya3mad2002@gmail.com>'
-EMAIL_USE_SSL = False
-EMAIL_TIMEOUT = 30
+# --- Email ----------------------------------------------------------------------
+# Without SMTP settings, emails are printed to the console (fine for local work).
+if env("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = env("EMAIL_HOST")
+    EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+    EMAIL_TIMEOUT = 20
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", f"{SITE_NAME} <no-reply@localhost>")
 
-# Login/Logout URLs
-LOGIN_REDIRECT_URL = '/'
-LOGOUT_REDIRECT_URL = '/'
-LOGIN_URL = '/users/login/'
-
-# Internationalization
-LANGUAGE_CODE = 'en-us'
-TIME_ZONE = 'UTC'
+# --- Internationalisation -------------------------------------------------------
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "Africa/Cairo"
 USE_I18N = True
 USE_TZ = True
 
-# REST FRAMEWORK CONFIGURATION
+# --- API ------------------------------------------------------------------------
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+    # Session cookies (HttpOnly) + CSRF instead of tokens in localStorage, so a
+    # script injected into the page cannot read the user's credentials.
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 12,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
-    ],
-    'DEFAULT_RENDERER_CLASSES': [
-        'rest_framework.renderers.JSONRenderer',
-        'rest_framework.renderers.BrowsableAPIRenderer',
-    ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 20,
-    'DEFAULT_FILTER_BACKENDS': [
-        'rest_framework.filters.SearchFilter',
-        'rest_framework.filters.OrderingFilter',
-    ],
-}
-
-# CRITICAL: CORS Configuration for session sharing
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:3000',  # CRITICAL: Use localhost not 127.0.0.1
-    'http://127.0.0.1:3000',  # Keep as backup
-]
-
-CORS_ALLOW_ALL_ORIGINS = True  # For development only
-CORS_ALLOW_CREDENTIALS = True  # CRITICAL: Allow session cookies
-
-CORS_ALLOW_HEADERS = [
-    'accept',
-    'accept-encoding',
-    'authorization',
-    'content-type',
-    'dnt',
-    'origin',
-    'user-agent',
-    'x-csrftoken',
-    'x-requested-with',
-    'x-session-id',
-]
-
-CORS_ALLOW_METHODS = [
-    'DELETE',
-    'GET',
-    'OPTIONS',
-    'PATCH',
-    'POST',
-    'PUT',
-]
-
-# CSRF Configuration
-CSRF_COOKIE_SECURE = False
-CSRF_COOKIE_HTTPONLY = False
-CSRF_COOKIE_SAMESITE = None  # CRITICAL: Allow cross-origin CSRF
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:3000',  # CRITICAL: Use localhost
-    'http://127.0.0.1:3000',  # Keep as backup
-]
-
-# CRITICAL: Session cookie settings for same-origin requests
-SESSION_COOKIE_SAMESITE = None  # CRITICAL: Allow cross-origin session cookies
-SESSION_COOKIE_SECURE = False   # Set to True in production with HTTPS
-SESSION_COOKIE_HTTPONLY = False # Allow JavaScript access to session cookie
-SESSION_COOKIE_NAME = 'sessionid'
-SESSION_COOKIE_DOMAIN = None    # Allow same-domain cookies
-
-# FIXED: Static files configuration for Docker
-STATIC_URL = '/static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-
-# FIXED: Only include STATICFILES_DIRS if the directory exists and is different from STATIC_ROOT
-if os.path.exists(os.path.join(BASE_DIR, 'static')) and os.path.join(BASE_DIR, 'static') != STATIC_ROOT:
-    STATICFILES_DIRS = [
-        os.path.join(BASE_DIR, 'static'),
-    ]
-
-# Static files storage for Docker
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-
-# Media files
-MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
-
-# Default primary key field type
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-# Redis configuration for Docker
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379/1')
-
-# FIXED: Enhanced logging configuration for middleware debugging
-LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'verbose': {
-            'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
-            'style': '{',
-        },
-        'simple': {
-            'format': '{levelname} {message}',
-            'style': '{',
-        },
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "300/hour",
+        "user": "2000/hour",
+        "login": "10/min",
+        "register": "5/hour",
+        "password_reset": "5/hour",
+        "donate": "30/hour",
+        "write": "60/hour",
+        "report": "20/day",
+        "ai": "30/hour",
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'verbose',
-        },
-        'file': {
-            'class': 'logging.FileHandler',
-            'filename': os.path.join(BASE_DIR, 'activity.log'),
-            'formatter': 'verbose',
-        },
-    },
-    'loggers': {
-        'crowdfunding_projectt.middleware': {
-            'handlers': ['console', 'file'],
-            'level': 'DEBUG',
-            'propagate': True,
-        },
-        'django': {
-            'handlers': ['console'],
-            'level': 'INFO',
-        },
-    },
+    "EXCEPTION_HANDLER": "crowdfunding_projectt.errors.api_exception_handler",
 }
+if TESTING:
+    # Tests exercise many requests quickly; the rate-limit test sets its own tight limit.
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {k: "100000/min" for k in REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]}
 
-# CRITICAL: Session configuration for cross-origin activity tracking
-SESSION_ENGINE = 'django.contrib.sessions.backends.db'  # Use database, not cache
-SESSION_COOKIE_AGE = 86400  # 24 hours
-SESSION_SAVE_EVERY_REQUEST = True  # Force session save on every request
-SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+# --- Sessions, cookies and HTTPS -------------------------------------------------
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False  # the SPA reads it and sends it back as X-CSRFToken
 
-# ADDED: Cache configuration for better performance
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': 'unique-snowflake',
-        'TIMEOUT': 300,  # 5 minutes
-        'OPTIONS': {
-            'MAX_ENTRIES': 1000,
-        }
-    }
-}
-
-# ADDED: Security settings for production readiness
-SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
-X_FRAME_OPTIONS = 'DENY'
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
 
-# ADDED: File upload settings
-FILE_UPLOAD_MAX_MEMORY_SIZE = 5242880  # 5MB
-DATA_UPLOAD_MAX_MEMORY_SIZE = 5242880  # 5MB
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 1000
+if not DEBUG and not TESTING:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 
-# ADDED: Internationalization settings
-USE_L10N = True
-LOCALE_PATHS = [
-    os.path.join(BASE_DIR, 'locale'),
-]
+# --- Static files and uploads ----------------------------------------------------
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 
-# ADDED: Performance settings
-DEFAULT_INDEX_TABLESPACE = ''
-DEFAULT_TABLESPACE = ''
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        if DEBUG or TESTING
+        else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
+}
+# In production, uploads go to S3-compatible storage (e.g. Cloudflare R2), because
+# most hosts wipe the local disk on every deploy.
+if env("S3_BUCKET"):
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": env("S3_BUCKET"),
+            "endpoint_url": env("S3_ENDPOINT_URL"),
+            "access_key": env("S3_ACCESS_KEY_ID"),
+            "secret_key": env("S3_SECRET_ACCESS_KEY"),
+            "custom_domain": env("S3_PUBLIC_DOMAIN"),
+            "region_name": env("S3_REGION", "auto"),
+            "default_acl": None,
+            "querystring_auth": not env("S3_PUBLIC_DOMAIN"),
+            "file_overwrite": False,
+        },
+    }
+
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024  # 5 images × 5 MB plus form fields
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 200
+
+# --- Cache (used by the API rate limits) ----------------------------------------
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# --- AI campaign assistant (optional) --------------------------------------------
+# Uses Cloudflare Workers AI over its REST API. Without these, the assistant falls
+# back to built-in, rule-based guidance so the feature still works.
+AI_ACCOUNT_ID = env("CLOUDFLARE_ACCOUNT_ID", "")
+AI_API_TOKEN = env("CLOUDFLARE_AI_TOKEN", "")
+AI_MODEL = env("AI_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+
+# --- Logging --------------------------------------------------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+    "loggers": {"django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+}

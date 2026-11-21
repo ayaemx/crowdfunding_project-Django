@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.db import models
-from .models import Project, ProjectPicture, Donation, Rating, ProjectReport
+from .models import Project, ProjectPicture, Donation, Rating, ProjectReport, ProjectUpdate
 
 
 class ProjectPictureInline(admin.TabularInline):
@@ -21,7 +21,7 @@ class DonationInline(admin.TabularInline):
 class ProjectAdmin(admin.ModelAdmin):
     list_display = ['title', 'owner', 'category', 'current_amount_display', 'funding_percentage_display',
                     'average_rating_display', 'is_featured']
-    list_filter = ['category', 'is_featured', 'is_active', 'created_at']
+    list_filter = ['category', 'is_featured', 'featured_status', 'is_hidden', 'is_active', 'created_at']
     search_fields = ['title', 'details', 'owner__username']
     readonly_fields = ['current_amount_display', 'funding_percentage_display', 'average_rating_display',
                        'total_ratings_display', 'created_at', 'updated_at']
@@ -30,7 +30,7 @@ class ProjectAdmin(admin.ModelAdmin):
 
     fieldsets = (
         ('Basic Information', {
-            'fields': ('title', 'details', 'category', 'owner')
+            'fields': ('title', 'summary', 'details', 'category', 'owner')
         }),
         ('Financial', {
             'fields': ('total_target', 'currency', 'current_amount_display', 'funding_percentage_display')
@@ -39,7 +39,7 @@ class ProjectAdmin(admin.ModelAdmin):
             'fields': ('start_time', 'end_time')
         }),
         ('Classification', {
-            'fields': ('tags', 'is_featured', 'is_active')
+            'fields': ('tags', 'is_featured', 'featured_status', 'is_active', 'cancel_reason', 'is_hidden', 'hidden_reason')
         }),
         ('Statistics', {
             'fields': ('average_rating_display', 'total_ratings_display'),
@@ -141,3 +141,9 @@ class ProjectReportAdmin(admin.ModelAdmin):
     def mark_as_unreviewed(self, request, queryset):
         updated = queryset.update(is_reviewed=False)
         self.message_user(request, f'{updated} reports marked as unreviewed.')
+
+
+@admin.register(ProjectUpdate)
+class ProjectUpdateAdmin(admin.ModelAdmin):
+    list_display = ['title', 'project', 'created_at']
+    search_fields = ['title', 'body', 'project__title']

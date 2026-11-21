@@ -1,29 +1,33 @@
-from django.contrib import admin
-from django.urls import path, include
 from django.conf import settings
-from django.conf.urls.static import static
+from django.contrib import admin
+from django.http import JsonResponse
+from django.urls import include, path, re_path
+from django.views.static import serve
 
-urlpatterns = [
-    # ADMIN
-    path('admin/', admin.site.urls),
+from home.views import spa
 
-    # API ENDPOINTS - FIXED STRUCTURE
-    path('api/auth/', include('users.api_urls')),  # ADD THIS
-    path('api/projects/', include('projects.api_urls')),
-    path('api/categories/', include('categories.api_urls')),
-    path('api/tags/', include('tags.api_urls')),
-    path('api/comments/', include('comments.api_urls')),
+admin.site.site_header = f"{settings.SITE_NAME} administration"
 
-    # TEMPLATE VIEWS
-    path('', include('home.urls')),
-    path('users/', include('users.urls')),
-    path('projects/', include('projects.urls')),
-    path('comments/', include('comments.urls')),
-    path('tags/', include('tags.urls')),
-    path('categories/', include('categories.urls')),
+api_patterns = [
+    path("auth/", include("users.api_urls")),
+    path("projects/", include("projects.api_urls")),
+    path("categories/", include("categories.api_urls")),
+    path("tags/", include("tags.api_urls")),
+    path("comments/", include("comments.api_urls")),
+    path("home/", include("home.api_urls")),
+    path("moderation/", include("moderation.urls")),
+    path("assistant/", include("assistant.urls")),
 ]
 
-# Serve media files in development
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+urlpatterns = [
+    path("healthz", lambda request: JsonResponse({"ok": True})),
+    path("admin/", admin.site.urls),
+    path("api/", include(api_patterns)),
+]
+
+if settings.DEBUG or not settings.STORAGES["default"]["BACKEND"].startswith("storages."):
+    # Uploaded files from local disk (production normally uses object storage).
+    urlpatterns.append(re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}))
+
+# Everything else is a route in the React app.
+urlpatterns.append(re_path(r"^(?!api/|admin/|static/|media/).*$", spa))

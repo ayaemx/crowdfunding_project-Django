@@ -1,10 +1,9 @@
-# comments/api_urls.py - FIXED SYNTAX
-
 from django.urls import path
-from .api_views import ProjectCommentsListCreateAPI, CommentReportAPI
+
+from .api_views import CommentDetailView, CommentReportView, ProjectCommentsView
 
 urlpatterns = [
-    # FIXED: Proper URL patterns with correct syntax
-    path('project/<int:project_id>/', ProjectCommentsListCreateAPI.as_view(), name='project-comments'),
-    path('comment/<int:comment_id>/report/', CommentReportAPI.as_view(), name='comment-report'),
+    path("project/<int:project_id>/", ProjectCommentsView.as_view(), name="project-comments"),
+    path("<int:comment_id>/", CommentDetailView.as_view(), name="comment-detail"),
+    path("<int:comment_id>/report/", CommentReportView.as_view(), name="comment-report"),
 ]

@@ -1,16 +1,17 @@
 from django.urls import path
-from . import api_views
+
+from . import api_views as v
 
 urlpatterns = [
-    # Authentication endpoints
-    path('login/', api_views.login_user, name='api-login'),
-    path('logout/', api_views.logout_api, name='api-logout'),
-    path('register/', api_views.register_user, name='api-register'),
-
-    # User data endpoints
-    path('profile/', api_views.UserProfileAPI.as_view(), name='api-profile'),
-
-    # User content endpoints - FIXED endpoint names
-    path('my-projects/', api_views.get_my_projects, name='api-user-projects'),
-    path('my-donations/', api_views.get_my_donations, name='api-user-donations'),
+    path("session/", v.SessionView.as_view(), name="session"),
+    path("register/", v.RegisterView.as_view(), name="register"),
+    path("activate/", v.ActivateView.as_view(), name="activate"),
+    path("activate/resend/", v.ResendActivationView.as_view(), name="activate-resend"),
+    path("login/", v.LoginView.as_view(), name="login"),
+    path("logout/", v.LogoutView.as_view(), name="logout"),
+    path("password-reset/", v.PasswordResetView.as_view(), name="password-reset"),
+    path("password-reset/confirm/", v.PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
+    path("me/", v.MeView.as_view(), name="me"),
+    path("me/password/", v.ChangePasswordView.as_view(), name="change-password"),
+    path("me/delete/", v.DeleteAccountView.as_view(), name="delete-account"),
 ]
