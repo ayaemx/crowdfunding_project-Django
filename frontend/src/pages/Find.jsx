@@ -62,7 +62,7 @@ export default function Find() {
 
       <div className="finder">
         {turns.length === 0 && (
-          <div className="suggestion">
+          <div className="ask-hints">
             {SUGGESTIONS.map((s) => (
               <button key={s} type="button" className="hint-chip" onClick={() => ask(s)}>
                 {s}

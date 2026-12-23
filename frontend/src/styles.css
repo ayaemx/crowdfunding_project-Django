@@ -374,10 +374,10 @@ button {
 }
 @media (max-width: 700px) {
   html {
-    scroll-padding-bottom: 5rem;
+    scroll-padding-bottom: 6rem;
   }
-  body {
-    padding-bottom: 60px;
+  .site-footer.site-footer {
+    padding-bottom: 7rem;
   }
   .header-row {
     min-height: 60px;
@@ -386,38 +386,122 @@ button {
     display: none;
   }
   .tab-bar {
+    --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
     position: fixed;
-    inset: auto 0 0;
+    left: 50%;
+    bottom: 14px;
     z-index: 30;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    height: 60px;
-    border-top: 1px solid var(--line);
-    background: var(--white);
+    width: min(350px, calc(100vw - 28px));
+    height: 64px;
+    padding: 5px;
+    border: 1px solid rgb(255 255 255 / 0.75);
+    border-radius: 999px;
+    background: rgb(255 253 249 / 0.82);
+    -webkit-backdrop-filter: blur(18px) saturate(1.7);
+    backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow:
+      0 12px 32px -8px rgb(42 33 26 / 0.34),
+      0 2px 6px rgb(42 33 26 / 0.1),
+      inset 0 1px 0 rgb(255 255 255 / 0.9);
+    transform: translateX(-50%);
+    transition: width 0.4s var(--ease), height 0.4s var(--ease);
+  }
+  .tab-bubble {
+    position: absolute;
+    inset-block: 5px;
+    left: 5px;
+    width: calc((100% - 10px) / 4);
+    border-radius: 999px;
+    background: rgb(176 81 47 / 0.15);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.7);
+    transform: translateX(calc(var(--i) * 100%));
+    transition: transform 0.5s var(--spring), opacity 0.2s;
+  }
+  .tab-bubble[data-on="false"] {
+    opacity: 0;
   }
   .tab-bar a {
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 0.1rem;
-    color: var(--ink-2);
-    font-size: 0.75rem;
-    font-weight: 600;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    color: var(--ink);
     text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.25s var(--spring), color 0.2s;
+  }
+  .tab-bar a:active {
+    transform: scale(0.88);
   }
   .tab-bar a:focus-visible {
+    border-radius: 999px;
     outline-offset: -3px;
   }
-  .tab-bar a.active {
-    color: var(--indigo);
-    box-shadow: inset 0 3px 0 var(--indigo);
+  .tab-label {
+    max-height: 1.1rem;
+    overflow: hidden;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.1rem;
+    transition: max-height 0.35s var(--ease), opacity 0.2s;
   }
   .tab-bar svg {
-    width: 23px;
-    height: 23px;
+    width: 26px;
+    height: 26px;
+  }
+  .tab-bar .shape {
+    transition: fill 0.25s;
+  }
+  .tab-bar a.active {
+    color: var(--indigo-2);
+  }
+  .tab-bar a.active svg {
+    animation: tab-pop 0.5s var(--ease);
+  }
+  .tab-bar a.active .shape {
+    fill: currentColor;
+  }
+  .tab-bar a.active .soft {
+    fill: rgb(143 63 34 / 0.28);
+  }
+  .tab-bar a.active .mark {
+    stroke: var(--white);
+  }
+  .tab-bar a.active .needle {
+    fill: var(--white);
+    transform-origin: 12px 12px;
+    animation: tab-needle 0.8s var(--ease);
+  }
+  /* Scrolling down: only the icons stay, so more of the page shows */
+  .tab-bar.is-compact {
+    width: min(270px, calc(100vw - 28px));
+    height: 52px;
+  }
+  .is-compact .tab-label {
+    max-height: 0;
+    opacity: 0;
   }
   .toast.toast {
-    bottom: calc(60px + 1rem);
+    bottom: 92px;
+  }
+}
+@keyframes tab-pop {
+  0% { transform: scale(0.8); }
+  45% { transform: scale(1.18) translateY(-2px); }
+  100% { transform: none; }
+}
+@keyframes tab-needle {
+  0% { transform: rotate(-160deg); }
+  70% { transform: rotate(14deg); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tab-bar {
+    background: var(--white);
   }
 }
 
