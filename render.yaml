@@ -27,6 +27,9 @@ services:
         value: "0"
       - key: SITE_NAME
         value: Ezwa
+      # Fictional campaigns for demonstration: "1" adds them, "0" removes them
+      - key: DEMO_DATA
+        value: "1"
       # --- Fill these in the dashboard ------------------------------------------
       # The first administrator, created on the first start if it doesn't exist
       - key: ADMIN_EMAIL

@@ -35,6 +35,14 @@ def card(project, request):
     return ProjectCardSerializer(project, context={"request": request}).data
 
 
+def hide(project, note):
+    """Take a campaign down. Its featured status is cleared too, so it leaves the
+    featured queue and the creator can ask again if it is restored."""
+    project.is_hidden, project.hidden_reason = True, note
+    project.is_featured, project.featured_status = False, Project.FEATURED_NONE
+    project.save(update_fields=["is_hidden", "hidden_reason", "is_featured", "featured_status", "updated_at"])
+
+
 @api_view(["GET"])
 @staff_only
 def summary(request):
@@ -118,8 +126,7 @@ def resolve_project_reports(request, project_id, decision):
         if decision == "hide":
             if not note:
                 raise ValidationError({"reason": ["Say why, so the creator understands."]})
-            project.is_hidden, project.hidden_reason, project.is_featured = True, note, False
-            project.save(update_fields=["is_hidden", "hidden_reason", "is_featured", "updated_at"])
+            hide(project, note)
         project.reports.filter(status=ProjectReport.STATUS_OPEN).update(
             status=ProjectReport.STATUS_ACTIONED if decision == "hide" else ProjectReport.STATUS_DISMISSED,
             is_reviewed=True,
@@ -136,11 +143,11 @@ def set_hidden(request, project_id, hidden):
     note = reason(request)
     if hidden and not note:
         raise ValidationError({"reason": ["Say why, so the creator understands."]})
-    project.is_hidden = hidden
-    project.hidden_reason = note if hidden else ""
     if hidden:
-        project.is_featured = False
-    project.save(update_fields=["is_hidden", "hidden_reason", "is_featured", "updated_at"])
+        hide(project, note)
+    else:
+        project.is_hidden, project.hidden_reason = False, ""
+        project.save(update_fields=["is_hidden", "hidden_reason", "updated_at"])
     return Response({"ok": True, "is_hidden": project.is_hidden})
 
 

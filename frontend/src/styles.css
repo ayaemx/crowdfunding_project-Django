@@ -494,18 +494,45 @@ main:focus {
 .hero-feature {
   position: relative;
 }
-.hero-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 2rem;
-  margin-top: 2.25rem;
-  color: var(--ink-2);
+.impact {
+  padding-block: clamp(1.75rem, 4vw, 2.75rem);
+  background: var(--indigo);
+  color: var(--white);
 }
-.hero-stats strong {
-  display: block;
-  color: var(--ink);
-  font-size: 1.35rem;
-  font-weight: 700;
+.impact-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  text-align: center;
+}
+.impact-list div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.impact-list dt {
+  color: #fbeadd;
+}
+.impact-list dd {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.tab .badge {
+  margin-left: 0.4rem;
+}
+.impact-note {
+  margin-top: 1.25rem;
+  color: #fbeadd;
+  font-size: 0.88rem;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .impact-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 900px) {
   .hero-grid {
@@ -939,7 +966,7 @@ main:focus {
 .auth-side {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 1rem;
   padding: clamp(2rem, 5vw, 4rem);
   background: var(--indigo);

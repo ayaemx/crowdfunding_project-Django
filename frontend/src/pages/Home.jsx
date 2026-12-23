@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
+import { compact, money } from "../lib/format.js"
 import ProjectCard from "../components/ProjectCard.jsx"
 import groupStill from "../assets/ezwa-group.webp"
 import group from "../assets/ezwa-group-talk.webp"
@@ -147,6 +148,67 @@ function HeroMascot() {
   )
 }
 
+/** Counts up from zero the first time it scrolls into view. Screen readers get the final number. */
+function CountUp({ value, format }) {
+  const ref = useRef(null)
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    let frame
+    const run = () => {
+      const start = performance.now()
+      const tick = (now) => {
+        const t = still ? 1 : Math.min(1, Math.max(0, now - start) / 1600)
+        setShown(Math.round(value * (1 - (1 - t) ** 3)))
+        if (t < 1) frame = requestAnimationFrame(tick)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      run()
+    })
+    observer.observe(ref.current)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [value])
+  return (
+    <span ref={ref}>
+      <span aria-hidden="true">{format(shown)}</span>
+      <span className="sr-only">{format(value)}</span>
+    </span>
+  )
+}
+
+function Impact({ stats, demo }) {
+  const items = [
+    ["Raised so far", Number(stats.raised), money],
+    ["Backers", stats.backers, compact],
+    ["Campaigns", stats.campaigns, compact],
+    ["Fully funded", stats.funded, compact],
+  ]
+  return (
+    <section className="impact" aria-label="Ezwa in numbers">
+      <div className="wrap">
+        <dl className="impact-list num">
+          {items.map(([label, value, format]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <CountUp value={value} format={(n) => format(n)} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {demo && <p className="impact-note">Demo site: sample campaigns and numbers are fictional, and no money is collected.</p>}
+      </div>
+    </section>
+  )
+}
+
 export default function Home() {
   useTitle()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["home"], queryFn: () => api("/home/") })
@@ -189,6 +251,7 @@ export default function Home() {
       )}
       {data && (
         <>
+          {data.stats.campaigns > 0 && <Impact stats={data.stats} demo={data.has_demo_data} />}
           {data.for_you?.length > 0 && (
             <Row title="For you" note="Running campaigns in causes you've backed before." items={data.for_you} />
           )}

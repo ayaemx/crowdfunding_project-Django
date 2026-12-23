@@ -141,7 +141,11 @@ class ProjectViewSet(
         project.is_active = False
         project.cancelled_at = timezone.now()
         project.cancel_reason = data.validated_data["reason"]
-        project.save(update_fields=["is_active", "cancelled_at", "cancel_reason", "updated_at"])
+        # A cancelled campaign has no place in the featured row or the moderators' queue.
+        project.is_featured, project.featured_status = False, Project.FEATURED_NONE
+        project.save(update_fields=[
+            "is_active", "cancelled_at", "cancel_reason", "is_featured", "featured_status", "updated_at",
+        ])  # fmt: skip
         return Response(self._detail(project.pk))
 
     @action(detail=True, methods=["post"], url_path="request-featured")

@@ -87,6 +87,8 @@ The app ships as a single Docker image (multi-stage: build the React app, then s
    - The secret key, database URL and hostname are set automatically. For a custom domain, also set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` and `SITE_URL`.
 5. Deploy. `start.sh` applies migrations and creates the default categories on start.
 
+> `DEMO_DATA=1` fills the site with fictional campaigns, clearly labelled as a demo; set it to `0` and redeploy to remove them.
+
 > Render's free Postgres expires 30 days after creation and the free web service sleeps when idle: fine for a demo, upgrade for anything long-lived.
 
 All configuration is environment variables (see `.env.example`), so the same image runs anywhere.

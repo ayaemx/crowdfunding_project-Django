@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from projects.api_views import base_queryset
+from projects.management.commands.demo_data import DOMAIN as DEMO_DOMAIN
 from projects.models import Donation, Project
 from projects.serializers import ProjectCardSerializer
 
@@ -22,7 +23,7 @@ def home(request):
     def cards(qs, n=8):
         return ProjectCardSerializer(qs[:n], many=True, context=ctx).data
 
-    public_donations = Donation.objects.filter(project__is_hidden=False)
+    public_donations = Donation.objects.filter(project__is_hidden=False, project__currency=Project.EGP)
     stats = public_donations.aggregate(raised=Sum("amount"), backers=Count("donor", distinct=True))
 
     data = {
@@ -36,6 +37,7 @@ def home(request):
             "campaigns": Project.objects.public().filter(is_active=True).count(),
             "funded": base_queryset().public().filter(raised__gte=F("total_target")).count(),
         },
+        "has_demo_data": Project.objects.public().filter(owner__email__endswith=f"@{DEMO_DOMAIN}").exists(),
     }
     data["nearly_funded"] = sorted(
         (c for c in data["nearly_funded"] if c["funded_percent"] < 100), key=lambda c: -c["funded_percent"]
