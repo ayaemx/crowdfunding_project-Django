@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.files.storage import FileSystemStorage
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -22,8 +23,17 @@ MIN_DONATION = Decimal("10")
 MAX_DONATION = Decimal("1000000")
 
 
-def absolute(request, file_field):
+def on_hand(file_field) -> bool:
+    """False for a photo whose file is gone: free hosting wipes the local disk on each deploy.
+    Object storage keeps its files, and asking it about each one would be slow, so it's trusted."""
     if not file_field:
+        return False
+    storage = file_field.storage  # may be Django's lazy default_storage, which isinstance sees through
+    return not isinstance(storage, FileSystemStorage) or storage.exists(file_field.name)
+
+
+def absolute(request, file_field):
+    if not on_hand(file_field):
         return None
     url = file_field.url
     return request.build_absolute_uri(url) if request and url.startswith("/") else url
@@ -75,7 +85,7 @@ class ProjectCardSerializer(serializers.ModelSerializer):
 
     def get_image(self, obj):
         # Uses the prefetched pictures to avoid one query per card.
-        pictures = list(obj.pictures.all())
+        pictures = [p for p in obj.pictures.all() if on_hand(p.image)]
         main = next((p for p in pictures if p.is_main), pictures[0] if pictures else None)
         return absolute(self.context.get("request"), main.image) if main else None
 
@@ -123,7 +133,7 @@ class ProjectDetailSerializer(ProjectCardSerializer):
 
     def get_pictures(self, obj):
         request = self.context.get("request")
-        return [{"id": p.id, "url": absolute(request, p.image), "is_main": p.is_main} for p in obj.pictures.all()]
+        return [{"id": p.id, "url": absolute(request, p.image), "is_main": p.is_main} for p in obj.pictures.all() if on_hand(p.image)]
 
     def get_tags(self, obj):
         return [t.name for t in obj.tags.all()]
@@ -281,10 +291,11 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
                 errors["total_target"] = "The goal can't be lower than what has already been raised."
             if "end_time" in attrs and attrs["end_time"] < instance.end_time and instance.total_raised > 0:
                 errors["end_time"] = "Backers have already given, so the campaign can be extended but not shortened."
-            current = instance.pictures.count() - len(attrs.get("remove_images", [])) + len(attrs.get("images", []))
+            kept = [p for p in instance.pictures.all() if on_hand(p.image) and p.id not in attrs.get("remove_images", [])]
+            current = len(kept) + len(attrs.get("images", []))
             if current > MAX_IMAGES:
                 errors["images"] = f"A campaign can have at most {MAX_IMAGES} photos."
-            if current < 1:
+            if current < 1 and attrs.get("remove_images"):  # lost files alone must not block other edits
                 errors["images"] = "Keep at least one photo."
 
         if start and end and "start_time" not in errors:
@@ -322,6 +333,8 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
         tags = validated.pop("tags", None)
         images = validated.pop("images", [])
         remove = validated.pop("remove_images", [])
+        if images:  # new photos take the place of lost ones
+            remove = [*remove, *(p.id for p in project.pictures.all() if not on_hand(p.image))]
         for field, value in validated.items():
             setattr(project, field, value)
         project.save()
@@ -332,8 +345,9 @@ class ProjectWriteSerializer(serializers.ModelSerializer):
             for picture in doomed:
                 picture.image.delete(save=False)
             doomed.delete()
-            if not project.pictures.filter(is_main=True).exists() and project.pictures.exists():
-                first = project.pictures.order_by("order").first()
+            # Ask the database, not the photos loaded earlier: those still include the deleted ones.
+            first = project.pictures.order_by("order").first()
+            if first and not project.pictures.filter(is_main=True).exists():
                 first.is_main = True
                 first.save(update_fields=["is_main"])
         self._add_images(project, images)
