@@ -150,6 +150,28 @@ class CommentTests(TestCase):
         mod = client_for(make_user("mod@example.test", staff=True))
         self.assertEqual(mod.get("/api/moderation/comments/").json()[0]["pending_reports"], 3)
 
+    def test_reporter_keeps_a_note_when_a_comment_is_hidden(self):
+        comment = Comment.objects.create(project=self.project, user=self.alice, content="Click my link", report_count=2)
+        bob = client_for(make_user("bob@example.test"))
+        bob.post(f"/api/comments/{comment.id}/report/", {"report_type": "spam", "description": "Spam link"}, format="json")
+        self.assertEqual(client_for().get(self.url).json(), [])
+        mine = bob.get(self.url).json()[0]
+        self.assertEqual((mine["my_report"], mine["content"]), ("pending", ""))
+        client_for(make_user("mod@example.test", staff=True)).post(f"/api/moderation/comments/{comment.id}/hide/")
+        mine = bob.get(self.url).json()[0]
+        self.assertEqual((mine["my_report"], mine["content"]), ("approved", ""))
+
+    def test_only_the_reporter_sees_a_comment_as_reported(self):
+        comment = Comment.objects.create(project=self.project, user=self.alice, content="Click my link")
+        bob = client_for(make_user("bob@example.test"))
+        self.assertIsNone(bob.get(self.url).json()[0]["my_report"])
+        bob.post(f"/api/comments/{comment.id}/report/", {"report_type": "spam", "description": "Spam link"}, format="json")
+        self.assertEqual(bob.get(self.url).json()[0]["my_report"], "pending")
+        for other in (client_for(), client_for(self.alice)):
+            self.assertIsNone(other.get(self.url).json()[0]["my_report"])
+        client_for(make_user("mod@example.test", staff=True)).post(f"/api/moderation/comments/{comment.id}/dismiss/")
+        self.assertEqual(bob.get(self.url).json()[0]["my_report"], "dismissed")
+
 
 class HomeTests(TestCase):
     def test_home_numbers_are_real(self):

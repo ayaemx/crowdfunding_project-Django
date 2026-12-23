@@ -1379,6 +1379,42 @@ main:focus {
 .comment-actions button:hover {
   color: var(--ink);
 }
+.comment-form {
+  margin-bottom: 1rem;
+}
+.reply-form {
+  margin-top: 0.6rem;
+  padding: 0.85rem;
+  border-radius: var(--r-md);
+  background: var(--tint);
+}
+.form-actions-inline {
+  display: flex;
+  gap: 0.5rem;
+}
+.comment-flag {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--pomegranate-soft);
+  color: var(--pomegranate);
+  font-weight: 700;
+}
+.comment-reported {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-sm);
+  background: var(--pomegranate-soft);
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+.comment-reported button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
 .replies {
   margin-top: 0.5rem;
   padding-left: 1rem;
@@ -1854,6 +1890,8 @@ main:focus {
 }
 .toast {
   position: fixed;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
   left: 50%;
   bottom: 1.5rem;
   z-index: 60;

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
@@ -415,37 +415,203 @@ function Backers({ project }) {
   )
 }
 
-function Comment({ comment, onReply, onDelete, onReport, user }) {
+/** The box for a new comment, or for a reply when it opens under a comment. */
+function CommentForm({ project, parent = null, label, start = "", submit = "Post", onDone, onCancel }) {
+  const queryClient = useQueryClient()
+  const [text, setText] = useState(start)
+  const box = useRef(null)
+  const add = useMutation({
+    mutationFn: () => api(`/comments/project/${project.id}/`, { method: "POST", body: { content: text, parent } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["comments", String(project.id)] })
+      setText("")
+      onDone?.()
+    },
+  })
+  useEffect(() => {
+    if (!onCancel) return // only a reply box takes the focus when it appears
+    const area = box.current?.querySelector("textarea")
+    area?.focus({ preventScroll: true })
+    area?.setSelectionRange(area.value.length, area.value.length)
+    box.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <form
+      ref={box}
+      className={onCancel ? "reply-form" : "comment-form"}
+      onSubmit={(e) => {
+        e.preventDefault()
+        add.mutate()
+      }}
+    >
+      <Field label={label} error={add.error?.fields?.content?.[0] || (!add.error?.fields && add.error?.message)}>
+        {(props) => (
+          <textarea
+            {...props}
+            className="textarea"
+            style={{ minHeight: onCancel ? 64 : 90 }}
+            maxLength={1000}
+            required
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && onCancel?.()}
+          />
+        )}
+      </Field>
+      <div className="form-actions-inline">
+        <button type="submit" className="btn btn-primary btn-sm" disabled={add.isPending || !text.trim()}>
+          {add.isPending ? "Posting…" : submit}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+function ReportCommentDialog({ project, comment, onClose }) {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [type, setType] = useState("spam")
+  const [details, setDetails] = useState("")
+  const mutation = useMutation({
+    mutationFn: () => {
+      const reason = REPORT_TYPES.find(([value]) => value === type)[1]
+      const extra = details.trim()
+      const description = extra ? `${reason}: ${extra}` : `Reported as: ${reason}`
+      return api(`/comments/${comment.id}/report/`, { method: "POST", body: { report_type: type, description } })
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["comments", String(project.id)] })
+      onClose()
+      toast("Thanks. Our moderators will review this comment.")
+    },
+  })
+  return (
+    <Dialog open onClose={onClose} title="Report this comment">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          mutation.mutate()
+        }}
+      >
+        <p className="muted" style={{ marginBottom: "1rem" }}>
+          Reports are private. The comment is hidden for you while our moderators review it.
+        </p>
+        <FormError error={mutation.error?.message} />
+        <Field label="What's wrong?">
+          {(props) => (
+            <select {...props} className="select" value={type} onChange={(e) => setType(e.target.value)}>
+              {REPORT_TYPES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Anything to add?" optional>
+          {(props) => (
+            <textarea {...props} className="textarea" style={{ minHeight: 80 }} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)} />
+          )}
+        </Field>
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-danger" disabled={mutation.isPending}>
+            Send report
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+function Comment({ comment, thread, project, user, replyingTo, setReplyingTo, onDelete, onReport }) {
+  const [revealed, setRevealed] = useState(false)
+  // A report the moderators turned down no longer hides the comment.
+  const reported = Boolean(comment.my_report) && comment.my_report !== "dismissed"
+  const isReply = comment.id !== thread.id
   return (
     <div className="comment">
-      <Avatar person={comment.author} />
+      {reported && !revealed ? (
+        <span className="comment-flag" aria-hidden="true">
+          !
+        </span>
+      ) : (
+        <Avatar person={comment.author} />
+      )}
       <div className="comment-body">
-        <div className="comment-meta">
-          <strong>{comment.author.name}</strong>
-          <span>{timeAgo(comment.created_at)}</span>
-        </div>
-        <p className="comment-text">{comment.content}</p>
-        <div className="comment-actions">
-          {user && onReply && (
-            <button type="button" onClick={() => onReply(comment)}>
-              Reply
-            </button>
-          )}
-          {comment.can_delete && (
-            <button type="button" onClick={() => onDelete(comment)}>
-              Delete
-            </button>
-          )}
-          {user && user.id !== comment.author.id && (
-            <button type="button" onClick={() => onReport(comment)}>
-              Report
-            </button>
-          )}
-        </div>
+        {reported && (
+          <p className="comment-reported">
+            <strong>You reported this comment.</strong>{" "}
+            {comment.my_report === "approved" ? "Our moderators removed it. Thank you." : "Our moderators will review it."}{" "}
+            {comment.content && (
+              <button type="button" className="link" aria-expanded={revealed} onClick={() => setRevealed((v) => !v)}>
+                {revealed ? "Hide comment" : "Show comment"}
+              </button>
+            )}
+          </p>
+        )}
+        {(!reported || (revealed && comment.content)) && (
+          <>
+            <div className="comment-meta">
+              <strong>{comment.author.name}</strong>
+              <span>{timeAgo(comment.created_at)}</span>
+            </div>
+            <p className="comment-text" dir="auto">
+              {comment.content}
+            </p>
+            <div className="comment-actions">
+              {user && !reported && (
+                <button type="button" aria-expanded={replyingTo === comment.id} onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}>
+                  Reply
+                </button>
+              )}
+              {comment.can_delete && (
+                <button type="button" onClick={() => onDelete(comment)}>
+                  Delete
+                </button>
+              )}
+              {user && user.id !== comment.author.id && !comment.my_report && (
+                <button type="button" onClick={() => onReport(comment)}>
+                  Report
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {user && !reported && replyingTo === comment.id && (
+          // Threads are one level deep: answering a reply joins the same thread and names the person.
+          <CommentForm
+            project={project}
+            parent={thread.id}
+            label={`Reply to ${comment.author.name}`}
+            start={isReply ? `@${comment.author.name} ` : ""}
+            submit="Reply"
+            onDone={() => setReplyingTo(null)}
+            onCancel={() => setReplyingTo(null)}
+          />
+        )}
         {comment.replies?.length > 0 && (
           <div className="replies">
             {comment.replies.map((r) => (
-              <Comment key={r.id} comment={r} user={user} onDelete={onDelete} onReport={onReport} />
+              <Comment
+                key={r.id}
+                comment={r}
+                thread={thread}
+                project={project}
+                user={user}
+                replyingTo={replyingTo}
+                setReplyingTo={setReplyingTo}
+                onDelete={onDelete}
+                onReport={onReport}
+              />
             ))}
           </div>
         )}
@@ -456,57 +622,20 @@ function Comment({ comment, onReply, onDelete, onReport, user }) {
 
 function Comments({ project }) {
   const { user } = useAuth()
-  const toast = useToast()
   const queryClient = useQueryClient()
   const key = ["comments", String(project.id)]
-  const [text, setText] = useState("")
-  const [replyTo, setReplyTo] = useState(null)
+  const [replyingTo, setReplyingTo] = useState(null) // comment id
+  const [reporting, setReporting] = useState(null) // comment
   const { data = [] } = useQuery({ queryKey: key, queryFn: () => api(`/comments/project/${project.id}/`) })
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key })
-  const add = useMutation({
-    mutationFn: () => api(`/comments/project/${project.id}/`, { method: "POST", body: { content: text, parent: replyTo?.id ?? null } }),
-    onSuccess: () => {
-      setText("")
-      setReplyTo(null)
-      refresh()
-    },
-  })
-  const remove = useMutation({ mutationFn: (c) => api(`/comments/${c.id}/`, { method: "DELETE" }), onSuccess: refresh })
-  const report = useMutation({
-    mutationFn: (c) => api(`/comments/${c.id}/report/`, { method: "POST", body: { report_type: "inappropriate_content", description: "Reported from the campaign page." } }),
-    onSuccess: () => toast("Thanks. A moderator will take a look."),
-    onError: (err) => toast(err.message),
+  const remove = useMutation({
+    mutationFn: (c) => api(`/comments/${c.id}/`, { method: "DELETE" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   })
 
   return (
     <div>
       {user ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            add.mutate()
-          }}
-          style={{ marginBottom: "1rem" }}
-        >
-          <Field
-            label={replyTo ? `Reply to ${replyTo.author.name}` : "Ask a question or leave encouragement"}
-            error={add.error?.fields?.content?.[0] || (!add.error?.fields && add.error?.message)}
-          >
-            {(props) => (
-              <textarea {...props} className="textarea" style={{ minHeight: 90 }} maxLength={1000} required value={text} onChange={(e) => setText(e.target.value)} />
-            )}
-          </Field>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={add.isPending}>
-              Post
-            </button>
-            {replyTo && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReplyTo(null)}>
-                Cancel reply
-              </button>
-            )}
-          </div>
-        </form>
+        <CommentForm project={project} label="Ask a question or leave encouragement" />
       ) : (
         <p className="notice" style={{ marginBottom: "1rem" }}>
           <Link className="link" to={`/login?next=/campaigns/${project.id}`}>
@@ -522,13 +651,17 @@ function Comments({ project }) {
           <Comment
             key={c.id}
             comment={c}
+            thread={c}
+            project={project}
             user={user}
-            onReply={setReplyTo}
+            replyingTo={replyingTo}
+            setReplyingTo={setReplyingTo}
             onDelete={(c) => window.confirm("Delete this comment?") && remove.mutate(c)}
-            onReport={(c) => report.mutate(c)}
+            onReport={setReporting}
           />
         ))
       )}
+      {reporting && <ReportCommentDialog project={project} comment={reporting} onClose={() => setReporting(null)} />}
     </div>
   )
 }

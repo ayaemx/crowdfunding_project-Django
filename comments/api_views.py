@@ -8,8 +8,8 @@ from rest_framework.views import APIView
 
 from projects.models import Project
 
-from .models import Comment
-from .serializers import HIDE_AFTER_REPORTS, CommentCreateSerializer, CommentReportSerializer, CommentSerializer, visible
+from .models import Comment, CommentReport
+from .serializers import HIDE_AFTER_REPORTS, CommentCreateSerializer, CommentReportSerializer, CommentSerializer, listed
 
 
 def visible_project(request, project_id):
@@ -32,7 +32,15 @@ class ProjectCommentsView(APIView):
             .prefetch_related(Prefetch("replies", queryset=Comment.objects.select_related("user")))
             .order_by("-created_at")[:100]
         )
-        data = CommentSerializer([c for c in comments if visible(c)], many=True, context={"request": request}).data
+        my_reports = {}
+        if request.user.is_authenticated:
+            my_reports = dict(
+                CommentReport.objects.filter(reporter=request.user, comment__project=project).values_list(
+                    "comment_id", "admin_action"
+                )
+            )
+        context = {"request": request, "my_reports": my_reports}
+        data = CommentSerializer([c for c in comments if listed(c, my_reports)], many=True, context=context).data
         return Response(data)
 
     def post(self, request, project_id):

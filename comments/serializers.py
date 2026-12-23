@@ -11,14 +11,20 @@ def visible(comment) -> bool:
     return not comment.is_hidden_by_admin and comment.moderation_status != "rejected" and comment.report_count < HIDE_AFTER_REPORTS
 
 
+def listed(comment, my_reports) -> bool:
+    """Hidden comments disappear, except that a reporter keeps a note where theirs was."""
+    return visible(comment) or my_reports.get(comment.id) in ("pending", "approved")
+
+
 class CommentSerializer(serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     replies = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    my_report = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
-        fields = ["id", "content", "author", "created_at", "parent", "replies", "can_delete"]
+        fields = ["id", "content", "author", "created_at", "parent", "replies", "can_delete", "my_report"]
 
     def get_author(self, obj):
         return person(obj.user, self.context.get("request"))
@@ -27,12 +33,23 @@ class CommentSerializer(serializers.ModelSerializer):
         user = getattr(self.context.get("request"), "user", None)
         return bool(user and user.is_authenticated and (user.id == obj.user_id or user.is_staff))
 
+    def get_my_report(self, obj):
+        """The state of this visitor's own report (pending, approved, dismissed), or None."""
+        return self.context.get("my_reports", {}).get(obj.id)
+
     def get_replies(self, obj):
         if obj.parent_id is not None:
             return []
-        replies = [r for r in obj.replies.all() if visible(r)]
+        my_reports = self.context.get("my_reports", {})
+        replies = [r for r in obj.replies.all() if listed(r, my_reports)] if visible(obj) else []
         replies.sort(key=lambda r: r.created_at)
         return CommentSerializer(replies, many=True, context=self.context).data
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if not visible(obj):
+            data.update(content="", can_delete=False)  # the text itself is never sent once hidden
+        return data
 
 
 class CommentCreateSerializer(serializers.ModelSerializer):
