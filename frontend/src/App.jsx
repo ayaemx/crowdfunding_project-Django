@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
-import { Footer, Header } from "./components/Layout.jsx"
+import { Footer, Header, TabBar } from "./components/Layout.jsx"
 import { useAuth } from "./lib/auth.jsx"
 import Home from "./pages/Home.jsx"
 import Discover from "./pages/Discover.jsx"
@@ -55,6 +55,7 @@ export default function App() {
         </Routes>
       </main>
       <Footer />
+      <TabBar />
     </>
   )
 }

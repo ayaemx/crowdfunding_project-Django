@@ -96,6 +96,29 @@ export function Header() {
   )
 }
 
+const TABS = [
+  ["/", "Home", "M3 11 12 3.5 21 11M5.5 9.5V20h13V9.5M9.75 20v-5.5h4.5V20"],
+  ["/discover", "Discover", "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"],
+  ["/find", "Find", "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20.5 20.5"],
+  ["/start", "Start", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v8M8 12h8"],
+]
+
+/** Phones only (see .tab-bar in styles.css): replaces the header links. */
+export function TabBar() {
+  return (
+    <nav className="tab-bar" aria-label="Main">
+      {TABS.map(([to, label, path]) => (
+        <NavLink key={to} to={to} end={to === "/"}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={path} />
+          </svg>
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
 export function Footer() {
   return (
     <footer className="site-footer">
