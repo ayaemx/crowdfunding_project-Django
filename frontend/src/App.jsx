@@ -1,5 +1,6 @@
 import { useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import Intro from "./components/Intro.jsx"
 import { Footer, Header, TabBar } from "./components/Layout.jsx"
 import { useAuth } from "./lib/auth.jsx"
 import Home from "./pages/Home.jsx"
@@ -33,6 +34,7 @@ export default function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
+      <Intro />
       <Header />
       <main id="main" tabIndex={-1}>
         <Routes>

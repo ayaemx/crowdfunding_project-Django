@@ -2109,3 +2109,149 @@ main:focus {
     font-size: 0.95rem;
   }
 }
+
+/* ---------- Opening: the grandmother says hello (Intro.jsx, 4.6 seconds) ---------- */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  overflow: hidden;
+  background: var(--indigo);
+  color: var(--white);
+  cursor: pointer;
+}
+.intro *,
+.intro {
+  animation-play-state: paused;
+}
+.intro.is-playing *,
+.intro.is-playing {
+  animation-play-state: running;
+}
+.intro {
+  animation: intro-leave 0.7s 3.9s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+.intro-words {
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  padding: 1rem var(--gutter) 0;
+  text-align: center;
+}
+.intro-mark {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22em;
+  font-size: clamp(3.4rem, min(15vw, 15vh), 8rem);
+  line-height: 1.15;
+}
+.intro-latin {
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+.intro-arabic {
+  color: #f3c566;
+  font-family: "Reem Kufi", var(--font);
+  font-size: 0.9em;
+  font-weight: 700;
+}
+.intro-latin span,
+.intro-arabic {
+  display: inline-block;
+  animation: intro-letter 0.7s calc(0.15s + var(--n) * 0.09s) var(--ease) both;
+}
+.intro-hello {
+  min-height: 1.6em;
+  font-size: clamp(1.25rem, min(5vw, 4.5vh), 2.1rem);
+  font-weight: 700;
+  line-height: 1.6;
+}
+.intro-hello-en {
+  color: #fbeadd;
+  font-size: clamp(1rem, min(4vw, 3.4vh), 1.5rem);
+  font-weight: 500;
+}
+.intro-hello .caret {
+  background: #f3c566;
+}
+/* The picture is two layers: her, and her left arm, which turns at the elbow */
+.intro-grandma {
+  position: relative;
+  height: min(56vh, 560px, 118vw);
+  aspect-ratio: 290 / 385;
+  margin-bottom: -3vh;
+  transform-origin: 50% 100%;
+  animation: intro-rise 0.9s 0.35s cubic-bezier(0.25, 1.35, 0.5, 1) both;
+}
+.intro-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: intro-sway 1.6s 1.2s ease-in-out infinite alternate;
+}
+.intro-arm {
+  position: absolute;
+  top: 64.68%;
+  left: 44.83%;
+  width: 35.86%;
+  transform-origin: 83.65% 25%;
+  animation: intro-wave 2.9s 1.05s ease-in-out both;
+}
+.intro-by {
+  position: absolute;
+  bottom: 1.1rem;
+  left: 50%;
+  padding: 0.25rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(143 63 34 / 0.88);
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: intro-fade 0.6s 1.9s both;
+}
+@keyframes intro-letter {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: translateY(0.3em);
+  }
+}
+@keyframes intro-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+@keyframes intro-sway {
+  from {
+    transform: rotate(-0.5deg);
+  }
+  to {
+    transform: rotate(0.7deg);
+  }
+}
+@keyframes intro-wave {
+  0% { transform: rotate(0) scale(1); }
+  22% { transform: rotate(152deg) scale(1.25); }
+  35% { transform: rotate(130deg) scale(1.25); }
+  48% { transform: rotate(158deg) scale(1.25); }
+  61% { transform: rotate(130deg) scale(1.25); }
+  74% { transform: rotate(158deg) scale(1.25); }
+  87% { transform: rotate(132deg) scale(1.25); }
+  100% { transform: rotate(148deg) scale(1.25); }
+}
+@keyframes intro-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes intro-leave {
+  to {
+    transform: translateY(-100%);
+    visibility: hidden;
+  }
+}
