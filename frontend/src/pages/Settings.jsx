@@ -124,7 +124,7 @@ function PasswordForm() {
           <input {...props} className="input" type="password" autoComplete="current-password" value={values.current_password} onChange={set("current_password")} required />
         )}
       </Field>
-      <Field label="New password" error={fieldError(error, "new_password")} help="At least 8 characters, and not too common.">
+      <Field label="New password" error={fieldError(error, "new_password")} help="At least 10 characters, and not too common.">
         {(props) => (
           <input {...props} className="input" type="password" autoComplete="new-password" value={values.new_password} onChange={set("new_password")} required />
         )}

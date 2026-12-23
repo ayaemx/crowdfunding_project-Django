@@ -155,7 +155,7 @@ export function Register() {
         <Field
           label="Password"
           error={fieldError(error, "password")}
-          help="At least 8 characters, and not too common."
+          help="At least 10 characters, and not too common."
         >
           {(props) => (
             <input
@@ -375,7 +375,7 @@ export function ResetPassword() {
     <AuthShell title="Choose a new password">
       <form onSubmit={onSubmit} noValidate>
         <FormError error={error && !error.fields ? error.message : null} />
-        <Field label="New password" error={fieldError(error, "password")} help="At least 8 characters, and not too common.">
+        <Field label="New password" error={fieldError(error, "password")} help="At least 10 characters, and not too common.">
           {(props) => (
             <input
               {...props}

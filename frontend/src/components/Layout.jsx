@@ -99,7 +99,6 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="site-footer">
-      <div className="band" />
       <div className="wrap footer-row">
         <div>
           <Logo />

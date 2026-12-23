@@ -1,12 +1,42 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
-import { compact, money } from "../lib/format.js"
 import ProjectCard from "../components/ProjectCard.jsx"
+import groupStill from "../assets/ezwa-group.webp"
+import group from "../assets/ezwa-group-talk.webp"
 import { CardSkeletons, Empty, useTitle } from "../components/ui.jsx"
 
 const HINTS = ["Children's education in Upper Egypt", "Clean water for villages", "Medical care that's nearly funded"]
+
+
+function useTypewriter(words, { type = 75, del = 40, hold = 1500 } = {}) {
+  const [i, setI] = useState(0)
+  const [text, setText] = useState("")
+  const [mode, setMode] = useState("typing")
+  useEffect(() => {
+    const word = words[i % words.length]
+    let t
+    if (mode === "typing") {
+      t = setTimeout(
+        () => (text.length < word.length ? setText(word.slice(0, text.length + 1)) : setMode("holding")),
+        text.length < word.length ? type : hold,
+      )
+    } else if (mode === "holding") {
+      t = setTimeout(() => setMode("deleting"), hold)
+    } else {
+      t = setTimeout(() => {
+        if (text.length > 0) setText(word.slice(0, text.length - 1))
+        else {
+          setMode("typing")
+          setI((v) => v + 1)
+        }
+      }, del)
+    }
+    return () => clearTimeout(t)
+  }, [text, mode, i, words, type, del, hold])
+  return text
+}
 
 function Ask() {
   const navigate = useNavigate()
@@ -72,11 +102,55 @@ function Row({ title, note, items, link }) {
   )
 }
 
+const TAGLINES = [
+  "عزوتك معاك — اسنِد قضية قريبة منك، أو ابدأ قضيتك بنفسك.",
+  "Your people have your back — back a cause near you, or start your own.",
+  "Les tiens sont à vos côtés — soutenez une cause, ou lancez la vôtre.",
+  "Tu gente te respalda — apoya una causa, o empieza la tuya.",
+]
+
+function HeroMascot() {
+  const line = useTypewriter(TAGLINES, { type: 30, del: 14, hold: 2200 })
+  const [still] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false)
+  const stage = useRef(null)
+  const setVars = (mx, my) => {
+    const el = stage.current
+    if (!el) return
+    el.style.setProperty("--mx", String(mx))
+    el.style.setProperty("--my", String(my))
+  }
+  const onMove = (e) => {
+    const el = stage.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    setVars(((e.clientX - (r.left + r.width / 2)) / r.width).toFixed(3), ((e.clientY - (r.top + r.height / 2)) / r.height).toFixed(3))
+  }
+  return (
+    <div className="group-hero" ref={stage} onMouseMove={onMove} onMouseLeave={() => setVars(0, 0)}>
+      <div className="group-stage">
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcSet={groupStill} />
+          <img
+            className="group-img"
+            src={group}
+            width="804"
+            height="770"
+            alt="A grandmother surrounded by her family — her ezwa."
+          />
+        </picture>
+      </div>
+      <p className="group-speech" dir="auto">
+        {still ? TAGLINES[0] : line}
+        <span className="caret" aria-hidden="true" />
+      </p>
+    </div>
+  )
+}
+
 export default function Home() {
   useTitle()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["home"], queryFn: () => api("/home/") })
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api("/categories/") })
-  const spotlight = data?.featured?.[0] || data?.nearly_funded?.[0] || data?.newest?.[0]
 
   return (
     <>
@@ -89,35 +163,10 @@ export default function Home() {
               classroom, a clinic, a well. Back a campaign in a minute, or start your own.
             </p>
             <Ask />
-            {data && (
-              <dl className="hero-stats num">
-                <div>
-                  <dt>Raised so far</dt>
-                  <dd>
-                    <strong>{money(data.stats.raised)}</strong>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Backers</dt>
-                  <dd>
-                    <strong>{compact(data.stats.backers)}</strong>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Campaigns fully funded</dt>
-                  <dd>
-                    <strong>{compact(data.stats.funded)}</strong>
-                  </dd>
-                </div>
-              </dl>
-            )}
           </div>
-          <div className="hero-feature">
-            {spotlight ? <ProjectCard project={spotlight} /> : isLoading && <CardSkeletons count={1} />}
-          </div>
+          <HeroMascot />
         </div>
       </section>
-      <div className="band" aria-hidden="true" />
 
       {isError && (
         <div className="wrap section">
@@ -153,6 +202,7 @@ export default function Home() {
               </Link>
             }
           />
+          <Row title="Featured" note="Hand-picked by our team." items={data.featured} />
           <Row title="Almost there" note="Close to their goal. Help push them over the line." items={data.nearly_funded} />
           {categories.data?.length > 0 && (
             <section className="section section-tint" aria-labelledby="causes">

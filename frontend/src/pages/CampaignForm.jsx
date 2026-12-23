@@ -160,6 +160,7 @@ export default function CampaignForm() {
 
   async function onSubmit(event) {
     event.preventDefault()
+    if (step < STEPS.length - 1) return
     setBusy(true)
     setError(null)
     try {
@@ -211,7 +212,7 @@ export default function CampaignForm() {
         <h1 className="h1">{editing ? "Edit your campaign" : "Start a campaign"}</h1>
         <ol className="wizard-steps">
           {STEPS.map((label, i) => (
-            <li key={label} className={`${i === step ? "is-active" : ""} ${i < step ? "is-done" : ""}`}>
+            <li key={label} aria-current={i === step ? "step" : undefined} className={`${i === step ? "is-active" : ""} ${i < step ? "is-done" : ""}`}>
               {label}
             </li>
           ))}
@@ -332,12 +333,14 @@ export default function CampaignForm() {
           <button type="button" className="btn btn-ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
             Back
           </button>
+          {/* The keys stop React from turning "Next" into a submit button mid-click,
+              which would publish the campaign without showing the review. */}
           {step < STEPS.length - 1 ? (
-            <button type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>
+            <button key="next" type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>
               Next
             </button>
           ) : (
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button key="publish" type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? "Publishing…" : editing ? "Save changes" : "Publish campaign"}
             </button>
           )}
