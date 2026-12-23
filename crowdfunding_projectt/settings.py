@@ -51,12 +51,19 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is off.")
 
+# Render tells each service its own public hostname, so a deploy there needs no
+# manual host settings. Set the variables below for a custom domain or another host.
+RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME", "")
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1" if DEBUG or TESTING else "")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 # Public URL of the site, used in activation and password-reset emails.
-SITE_URL = env("SITE_URL", "http://localhost:5173").rstrip("/")
-SITE_NAME = env("SITE_NAME", "Sanad")
+SITE_URL = (env("SITE_URL") or (f"https://{RENDER_HOST}" if RENDER_HOST else "http://localhost:5173")).rstrip("/")
+SITE_NAME = env("SITE_NAME", "Ezwa")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -136,7 +143,7 @@ PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # links expire after 24 hours
 
 # --- Email ----------------------------------------------------------------------
 # Without SMTP settings, emails are printed to the console (fine for local work).
-if env("EMAIL_HOST"):
+if env("EMAIL_HOST") and env("EMAIL_HOST_USER"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = env("EMAIL_HOST")
     EMAIL_PORT = int(env("EMAIL_PORT", "587"))

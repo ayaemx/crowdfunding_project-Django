@@ -79,16 +79,14 @@ The app ships as a single Docker image (multi-stage: build the React app, then s
 1. Push this repo to GitHub.
 2. Create a **Cloudflare R2** bucket for photos; note the endpoint URL, an access key/secret, and a public bucket URL.
 3. In Render: **New → Blueprint**, point it at this repo (it reads `render.yaml`, creating the web service and a Postgres database).
-4. Fill the values marked `sync: false` in the Render dashboard:
-   - `DJANGO_ALLOWED_HOSTS` and `SITE_URL` → your Render URL (e.g. `ezwa.onrender.com` / `https://ezwa.onrender.com`)
-   - `DJANGO_CSRF_TRUSTED_ORIGINS` → `https://ezwa.onrender.com`
-   - Email: `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`
-   - Storage: `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_DOMAIN`
+4. Fill the values Render asks for:
+   - Administrator: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (created on the first start; delete the password variable after signing in)
+   - Email: `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`. The blueprint uses Brevo on port 2525, because free instances block the usual SMTP ports. Without these, emails print to the service log.
+   - Storage: `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_DOMAIN`. Without these, uploaded photos are lost on restart.
    - Optional AI: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`
-   - `DJANGO_SECRET_KEY` and `DATABASE_URL` are set automatically.
-5. Deploy. Migrations run automatically before each release (`preDeployCommand`).
-6. In the Render shell, create your admin / first moderator: `python manage.py createsuperuser`.
+   - The secret key, database URL and hostname are set automatically. For a custom domain, also set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` and `SITE_URL`.
+5. Deploy. `start.sh` applies migrations and creates the default categories on start.
 
-> Render's free Postgres expires after ~90 days and the free web service sleeps when idle — fine for a demo, upgrade for anything long-lived.
+> Render's free Postgres expires 30 days after creation and the free web service sleeps when idle: fine for a demo, upgrade for anything long-lived.
 
 All configuration is environment variables (see `.env.example`), so the same image runs anywhere.

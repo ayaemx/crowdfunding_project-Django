@@ -1,4 +1,6 @@
 # users/managers.py - NEW FILE
+from uuid import uuid4
+
 from django.contrib.auth.models import BaseUserManager
 from django.utils.translation import gettext_lazy as _
 
@@ -23,8 +25,9 @@ class CustomUserManager(BaseUserManager):
 
         # Handle username field (required by AbstractUser)
         if 'username' not in extra_fields:
-            # Use email as username if not provided
-            extra_fields['username'] = email.split('@')[0]
+            # Nobody sees or signs in with it, but the column is unique, so it can't be
+            # derived from the email: ahmed@gmail.com and ahmed@yahoo.com would collide.
+            extra_fields['username'] = f"user-{uuid4().hex}"
 
         user = self.model(email=email, **extra_fields)
         user.set_password(password)

@@ -1,7 +1,8 @@
 # Render blueprint: one Docker web service + a managed Postgres.
 # In Render: New > Blueprint > point at this repo. Then fill the `sync: false`
-# values (marked below) in the dashboard. The free Postgres plan expires after
-# ~90 days — fine for a demo; upgrade for anything long-lived.
+# values (marked below) in the dashboard. The free Postgres plan expires
+# 30 days after creation — fine for a demo; upgrade it (or point DATABASE_URL at
+# another Postgres host) for anything long-lived.
 databases:
   - name: ezwa-db
     plan: free
@@ -14,8 +15,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /healthz
-    # Run migrations once per deploy, before the new version goes live.
-    preDeployCommand: "python manage.py migrate --noinput"
+    # Migrations run in start.sh: pre-deploy commands need a paid instance.
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -28,17 +28,17 @@ services:
       - key: SITE_NAME
         value: Ezwa
       # --- Fill these in the dashboard ------------------------------------------
-      - key: DJANGO_ALLOWED_HOSTS      # e.g. ezwa.onrender.com
+      # The first administrator, created on the first start if it doesn't exist
+      - key: ADMIN_EMAIL
         sync: false
-      - key: DJANGO_CSRF_TRUSTED_ORIGINS  # e.g. https://ezwa.onrender.com
-        sync: false
-      - key: SITE_URL                  # e.g. https://ezwa.onrender.com
+      - key: ADMIN_PASSWORD            # 10+ characters; remove it after signing in
         sync: false
       # Email (so activation / password-reset links are sent)
+      # Free instances block ports 25, 465 and 587, so use a provider with port 2525.
       - key: EMAIL_HOST
-        sync: false
+        value: smtp-relay.brevo.com
       - key: EMAIL_PORT
-        value: "587"
+        value: "2525"
       - key: EMAIL_HOST_USER
         sync: false
       - key: EMAIL_HOST_PASSWORD
@@ -46,7 +46,7 @@ services:
       - key: DEFAULT_FROM_EMAIL
         sync: false
       # Photo storage — Cloudflare R2 (S3-compatible). Without it, uploads vanish
-      # on each deploy because the container disk is ephemeral.
+      # on each deploy or restart because the container disk is ephemeral.
       - key: S3_BUCKET
         sync: false
       - key: S3_ENDPOINT_URL

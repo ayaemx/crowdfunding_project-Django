@@ -30,5 +30,9 @@ RUN DJANGO_DEBUG=0 DJANGO_TESTING=0 \
     python manage.py collectstatic --noinput
 
 EXPOSE 8000
-# $PORT is provided by most hosts (Render, Railway…); default to 8000 locally.
-CMD ["sh", "-c", "gunicorn crowdfunding_projectt.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 60"]
+# Run as an unprivileged user; it only needs to write local uploads.
+RUN useradd --create-home app && mkdir -p media && chown -R app:app media
+USER app
+
+# start.sh migrates, prepares a fresh database, then starts gunicorn on $PORT.
+CMD ["sh", "start.sh"]
