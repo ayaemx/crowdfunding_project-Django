@@ -24,7 +24,7 @@ function Gallery({ pictures, title }) {
   return (
     <div>
       <figure className="gallery-main">
-        <img src={current.url} alt={`Photo ${index + 1} of ${pictures.length} for ${title}`} />
+        <img src={current.url} alt={`${title} — ${index + 1} of ${pictures.length}`} />
       </figure>
       {pictures.length > 1 && (
         <div className="thumbs">
@@ -217,7 +217,7 @@ function Rate({ project }) {
   return (
     <div>
       <p style={{ fontWeight: 600 }}>{project.viewer.my_rating ? "Your rating" : "You backed this. How is it going?"}</p>
-      <div className="stars" role="radiogroup" aria-label="Rate this campaign" onMouseLeave={() => setHover(0)}>
+      <div className="stars" role="radiogroup" aria-label="Rate this campaign" tabIndex={-1} onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
