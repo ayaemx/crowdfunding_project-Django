@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { api, ApiError, toForm } from "../lib/api.js"
+import TagPicker from "../components/TagPicker.jsx"
 import { Field, FormError, useTitle, useToast } from "../components/ui.jsx"
 
 const STEPS = ["Basics", "Story", "Goal & dates", "Photos", "Review"]
@@ -115,7 +116,7 @@ export default function CampaignForm() {
   const [values, setValues] = useState({
     title: "", summary: "", details: "", category: "", total_target: "", currency: "EGP", start_time: "", end_time: "",
   })
-  const [tagsText, setTagsText] = useState("")
+  const [tags, setTags] = useState([])
   const [newImages, setNewImages] = useState([])
   const [existingPictures, setExistingPictures] = useState([])
   const [removeIds, setRemoveIds] = useState([])
@@ -137,7 +138,7 @@ export default function CampaignForm() {
       category: loaded.category?.slug || "", total_target: String(loaded.target || ""), currency: loaded.currency || "EGP",
       start_time: start, end_time: end,
     })
-    setTagsText((loaded.tags || []).join(", "))
+    setTags(loaded.tags || [])
     setExistingPictures(loaded.pictures || [])
   }
 
@@ -146,11 +147,6 @@ export default function CampaignForm() {
     setValues((v) => ({ ...v, [name]: text }))
     toast("Applied.")
   }
-
-  const tags = useMemo(
-    () => [...new Set(tagsText.split(",").map((t) => t.trim()).filter(Boolean))].slice(0, 5),
-    [tagsText],
-  )
 
   function pickImages(fileList) {
     const chosen = Array.from(fileList || [])
@@ -242,9 +238,7 @@ export default function CampaignForm() {
             <Field label="One-line summary" optional error={fieldError(error, "summary")} help="Up to 160 characters, shown on the campaign card.">
               {(props) => <input {...props} className="input" value={values.summary} maxLength={160} onChange={set("summary")} />}
             </Field>
-            <Field label="Tags" optional help="Up to 5, separated by commas.">
-              {(props) => <input {...props} className="input" value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="education, upper egypt, school" />}
-            </Field>
+            <TagPicker value={tags} onChange={setTags} />
           </div>
         )}
 

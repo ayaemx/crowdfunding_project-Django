@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
 import { compact, daysLeftLabel, money } from "../lib/format.js"
+import Cover from "./Cover.jsx"
 import { Progress } from "./ui.jsx"
 
 export function Badges({ project }) {
@@ -25,7 +26,7 @@ export default function ProjectCard({ project, wide = false, reason }) {
   return (
     <article className={`card ${wide ? "card-wide" : ""}`}>
       <div className="card-media">
-        {project.image ? <img src={project.image} alt="" loading="lazy" width="800" height="600" /> : null}
+        <Cover src={project.image} category={project.category} loading="lazy" width="800" height="600" />
         <Badges project={project} />
       </div>
       <div className="card-body">

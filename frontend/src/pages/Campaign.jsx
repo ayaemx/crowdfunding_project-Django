@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
 import { useAuth } from "../lib/auth.jsx"
 import { compact, date, daysLeftLabel, money, timeAgo } from "../lib/format.js"
+import Cover from "../components/Cover.jsx"
 import ProjectCard from "../components/ProjectCard.jsx"
 import { Avatar, Dialog, Empty, Field, FormError, Progress, useTitle, useToast } from "../components/ui.jsx"
 
@@ -17,14 +18,19 @@ const REPORT_TYPES = [
   ["other", "Something else"],
 ]
 
-function Gallery({ pictures, title }) {
+function Gallery({ pictures, title, category }) {
   const [index, setIndex] = useState(0)
-  if (!pictures.length) return <div className="gallery-main" />
+  if (!pictures.length)
+    return (
+      <figure className="gallery-main">
+        <Cover category={category} />
+      </figure>
+    )
   const current = pictures[Math.min(index, pictures.length - 1)]
   return (
     <div>
       <figure className="gallery-main">
-        <img src={current.url} alt={`${title} — ${index + 1} of ${pictures.length}`} />
+        <Cover src={current.url} category={category} alt={`${title} — ${index + 1} of ${pictures.length}`} />
       </figure>
       {pictures.length > 1 && (
         <div className="thumbs">
@@ -37,7 +43,7 @@ function Gallery({ pictures, title }) {
               aria-label={`Show photo ${i + 1}`}
               onClick={() => setIndex(i)}
             >
-              <img src={p.url} alt="" loading="lazy" />
+              <Cover src={p.url} category={category} loading="lazy" />
             </button>
           ))}
         </div>
@@ -729,7 +735,7 @@ export default function Campaign() {
 
       <div className="campaign-layout">
         <div>
-          <Gallery pictures={project.pictures} title={project.title} />
+          <Gallery pictures={project.pictures} title={project.title} category={project.category} />
           <div className="tabs" role="tablist" aria-label="Campaign sections">
             {tabs.map(([key, label, count]) => (
               <button

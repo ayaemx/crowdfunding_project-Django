@@ -1801,27 +1801,96 @@ main:focus {
 }
 
 /* ---------- Finder ---------- */
-.finder {
+.find-panel {
   display: grid;
   gap: 1.5rem;
-  max-width: 900px;
+  max-width: 760px;
+  margin-bottom: 2.25rem;
 }
-.chat-turn {
-  display: grid;
-  gap: 1rem;
+.find-panel .ask-label {
+  display: block;
+  margin-bottom: 0.6rem;
 }
-.bubble-me {
-  justify-self: end;
-  max-width: 80%;
-  padding: 0.7rem 1rem;
-  border-radius: 16px 16px 4px 16px;
+.cause-options,
+.tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.cause-option {
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cause-option:hover {
+  border-color: var(--indigo);
+}
+.cause-option[aria-pressed="true"] {
+  border-color: var(--indigo);
   background: var(--indigo);
   color: var(--white);
 }
-.bubble-ai {
-  max-width: 80%;
-  color: var(--ink-2);
-  font-size: 1.05rem;
+.find-results {
+  scroll-margin-top: 88px;
+}
+.find-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.find-head .field {
+  margin: 0;
+}
+.find-reply {
+  flex: 1 1 260px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.tag-options {
+  margin-top: 0.6rem;
+}
+.tag-options .hint-chip {
+  min-height: 36px;
+}
+.tag-new {
+  border-style: dashed;
+  border-color: var(--indigo);
+  color: var(--indigo);
+  font-weight: 600;
+}
+.tag-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.tag-chosen li {
+  display: inline-flex;
+  align-items: center;
+  padding-left: 0.8rem;
+  border-radius: 999px;
+  background: var(--indigo);
+  color: var(--white);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.tag-chosen button {
+  min-width: 34px;
+  min-height: 34px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
 }
 .typing {
   display: inline-flex;
