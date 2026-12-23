@@ -429,8 +429,12 @@ main:focus {
 }
 
 /* ---------- Home hero ---------- */
+/* Fills the first screen, so the numbers below only appear once you scroll. */
 .hero {
-  padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(2.5rem, 6vw, 4.5rem);
+  display: grid;
+  align-items: center;
+  min-height: calc(100vh - 69px);
+  padding-block: clamp(1.5rem, 5vh, 4.5rem);
 }
 .hero-grid {
   display: grid;
@@ -1829,6 +1833,26 @@ main:focus {
 }
 @media (max-width: 900px) {
   .group-img { max-width: 420px; margin-inline: auto; }
+}
+/* Side by side: keep the whole family and their line on screen on short laptops. */
+@media (min-width: 901px) {
+  .group-img {
+    width: auto;
+    max-width: 100%;
+    max-height: max(300px, calc(100vh - 260px));
+    margin-inline: auto;
+  }
+}
+@media (max-width: 360px) {
+  .header-row {
+    gap: 0.5rem;
+  }
+  .header-end {
+    gap: 0;
+  }
+  .header-end .btn-sm {
+    padding-inline: 0.6rem;
+  }
 }
 
 /* Small phones */
