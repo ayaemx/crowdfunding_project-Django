@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react"
-import grandma from "../assets/intro-grandma.webp"
-import arm from "../assets/intro-arm.webp"
+import body from "../assets/intro-body.webp"
+import hand from "../assets/intro-hand.webp"
+import head from "../assets/intro-head.webp"
+import sleeve from "../assets/intro-sleeve.webp"
 
 const SEEN_KEY = "ezwa:intro"
-const LENGTH_MS = 4600 // keep in step with the .intro animations in styles.css
+const LENGTH_MS = 5000 // keep in step with the .intro animations in styles.css
 const ARABIC = "مرحبًا بيكم في عزوة"
 const ENGLISH = "Welcome to Ezwa"
 
@@ -18,7 +20,7 @@ function shouldPlay() {
   }
 }
 
-/** The grandmother of the family waves hello, once per visit, while the page loads underneath. */
+/** The grandmother of the family lays a hand on her heart in welcome, once per visit, while the page loads underneath. */
 export default function Intro() {
   const [visible, setVisible] = useState(shouldPlay)
   const [ready, setReady] = useState(false)
@@ -93,8 +95,14 @@ export default function Intro() {
         </p>
       </div>
       <div className="intro-grandma" ref={stage}>
-        <img className="intro-body" src={grandma} alt="" />
-        <img className="intro-arm" src={arm} alt="" />
+        <div className="intro-breath">
+          <img className="intro-body" src={body} alt="" />
+          <img className="intro-head" src={head} alt="" />
+          <div className="intro-arm">
+            <img className="intro-hand" src={hand} alt="" />
+            <img src={sleeve} alt="" />
+          </div>
+        </div>
       </div>
       <p className="intro-by">Created by Aya Emad</p>
     </div>

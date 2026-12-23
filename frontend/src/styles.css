@@ -2110,7 +2110,7 @@ main:focus {
   }
 }
 
-/* ---------- Opening: the grandmother says hello (Intro.jsx, 4.6 seconds) ---------- */
+/* ---------- Opening: the grandmother says hello (Intro.jsx, 5 seconds) ---------- */
 .intro {
   position: fixed;
   inset: 0;
@@ -2132,7 +2132,7 @@ main:focus {
   animation-play-state: running;
 }
 .intro {
-  animation: intro-leave 0.7s 3.9s cubic-bezier(0.7, 0, 0.2, 1) both;
+  animation: intro-leave 0.7s 4.3s cubic-bezier(0.7, 0, 0.2, 1) both;
 }
 .intro-words {
   align-self: center;
@@ -2177,29 +2177,50 @@ main:focus {
 .intro-hello .caret {
   background: #f3c566;
 }
-/* The picture is two layers: her, and her left arm, which turns at the elbow */
+/* The picture is layers: body, head (which talks and blinks), and an arm that bends at
+   the elbow and the wrist. She lays her hand on her heart and bows her head a little. */
 .intro-grandma {
   position: relative;
   height: min(56vh, 560px, 118vw);
   aspect-ratio: 290 / 385;
   margin-bottom: -3vh;
-  transform-origin: 50% 100%;
-  animation: intro-rise 0.9s 0.35s cubic-bezier(0.25, 1.35, 0.5, 1) both;
+  animation: intro-rise 1s 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
-.intro-body {
+.intro-breath {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  animation: intro-breath 1.9s 1.3s ease-in-out infinite alternate;
+}
+.intro-breath img {
   display: block;
   width: 100%;
-  height: 100%;
-  transform-origin: 50% 100%;
-  animation: intro-sway 1.6s 1.2s ease-in-out infinite alternate;
+}
+.intro-breath .intro-head {
+  position: absolute;
+  top: 0;
+  left: 18.97%;
+  width: 48.28%;
+  transform-origin: 50% 87.3%;
+  animation: intro-bow 3.1s 1.5s both;
 }
 .intro-arm {
   position: absolute;
   top: 64.68%;
   left: 44.83%;
   width: 35.86%;
+  aspect-ratio: 104 / 96;
+  filter: drop-shadow(-0.1rem 0.35rem 0.4rem rgb(0 0 0 / 0.45));
   transform-origin: 83.65% 25%;
-  animation: intro-wave 2.9s 1.05s ease-in-out both;
+  animation: intro-elbow 3.1s 1.35s both;
+}
+.intro-breath .intro-arm img {
+  position: absolute;
+  inset: 0;
+}
+.intro-breath .intro-hand {
+  transform-origin: 54.8% 45.8%;
+  animation: intro-wrist 3.1s 1.35s both;
 }
 .intro-by {
   position: absolute;
@@ -2226,23 +2247,36 @@ main:focus {
     transform: translateY(105%);
   }
 }
-@keyframes intro-sway {
+@keyframes intro-breath {
   from {
-    transform: rotate(-0.5deg);
+    transform: scaleY(1);
   }
   to {
-    transform: rotate(0.7deg);
+    transform: scaleY(1.008) rotate(0.35deg);
   }
 }
-@keyframes intro-wave {
-  0% { transform: rotate(0) scale(1); }
-  22% { transform: rotate(152deg) scale(1.25); }
-  35% { transform: rotate(130deg) scale(1.25); }
-  48% { transform: rotate(158deg) scale(1.25); }
-  61% { transform: rotate(130deg) scale(1.25); }
-  74% { transform: rotate(158deg) scale(1.25); }
-  87% { transform: rotate(132deg) scale(1.25); }
-  100% { transform: rotate(148deg) scale(1.25); }
+@keyframes intro-elbow {
+  0% { transform: rotate(0) scale(1); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  34% { transform: rotate(66deg) scale(1.13); animation-timing-function: ease-in-out; }
+  42% { transform: rotate(63deg) scale(1.13); animation-timing-function: ease-in-out; }
+  54% { transform: rotate(59deg) scale(1.13); animation-timing-function: ease-in-out; }
+  64% { transform: rotate(64deg) scale(1.13); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(62.5deg) scale(1.13); }
+}
+@keyframes intro-wrist {
+  0% { transform: rotate(0); animation-timing-function: ease-in-out; }
+  16% { transform: rotate(-13deg); animation-timing-function: ease-in-out; }
+  38% { transform: rotate(7deg); animation-timing-function: ease-in-out; }
+  54% { transform: rotate(1deg); animation-timing-function: ease-in-out; }
+  66% { transform: rotate(6deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(4deg); }
+}
+@keyframes intro-bow {
+  0% { transform: rotate(0); animation-timing-function: ease-in-out; }
+  12% { transform: rotate(1.2deg); animation-timing-function: ease-in-out; }
+  40% { transform: translateY(0.9%) rotate(-3.6deg); animation-timing-function: ease-in-out; }
+  62% { transform: translateY(0.7%) rotate(-3deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(-0.8deg); }
 }
 @keyframes intro-fade {
   from {
