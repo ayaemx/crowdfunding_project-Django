@@ -1,79 +1,94 @@
-# CrowdFunding Web App - الخير فينا (GOODNESS)
+# Ezwa (عزوة)
 
-A modern full-stack web platform for starting, managing, and supporting fundraising campaigns in Egypt.
+A crowdfunding platform for causes in Egypt — start a campaign, tell its story, and
+back the ones you believe in. *Ezwa* means the people who have your back.
 
----
-
-## 🚀 Features
-
-- **User Authentication**
-  - Registration with first name, last name, email, password, Egyptian mobile validation, and profile picture
-  - Activation email after registration (link expires in 24 hours)
-  - Login with email and password (after activation)
-  - Password reset via email
-  - Profile view and edit (all fields except email)
-  - Optional info: birthdate, Facebook profile, country
-  - Account deletion with password confirmation
-
-- **Projects**
-  - Create fundraising campaigns with title, details, category, target, tags, and multiple images
-  - Set campaign start and end dates
-  - View, donate, and comment on projects
-  - Rate, report, and search projects by title or tags
-  - Project page shows average rating, image slider, similar projects, and more
-  - Project creator can cancel project if donations are less than 25% of target
-
-- **Comments**
-  - Users can add comments and replies on projects
-  - Users can report inappropriate projects and comments
-  - Reported comments are hidden from regular users and marked for moderation
-
-- **Homepage**
-  - Slider for top-rated projects
-  - Latest and featured projects with pagination and distinct layouts
-  - Category browsing and project search
-
-- **Admin Features**
-  - Manage categories, featured projects, and user reports
-  - Moderate reported comments and projects
+This is a from-scratch v2 rebuild of an earlier team project, rebuilt around a
+secure, validated API and a modern React front end.
 
 ---
 
-## 📦 Technology Stack
+## Highlights
 
-- **Backend:** Django 5, Django REST Framework
-- **Frontend:** React.js, Material-UI (MUI)
-- **Database:** SQLite (development), easily switchable to PostgreSQL
-- **Authentication:** Token-based authentication
-- **Other:** Image handling with Pillow, Email activation, Responsive design
+- **Campaigns** with photos, categories, tags, updates and a backers list (with an anonymous option).
+- **Donations** with server-side validation (campaign running, sensible limits, not your own campaign).
+- **Accounts** with email activation and password reset; sign-in by secure session cookie.
+- **AI campaign coach** for creators and an **AI cause finder** for donors (Cloudflare Workers AI, with a rule-based fallback so the feature still works offline).
+- **Moderation** tools: featured-campaign approvals, reported campaigns and comments, hide/restore — every action recorded.
 
----
+## Tech
 
-## 🛠 Setup Instructions
+- **Backend:** Django 5 + Django REST Framework, Postgres (SQLite locally).
+- **Frontend:** React + Vite, React Router, TanStack Query.
+- **Serving:** the React build is served by Django on one origin, so auth cookies stay first-party and there's no CORS surface.
+- **Storage:** S3-compatible object storage (Cloudflare R2) for uploads in production.
 
-1. Clone the repository
-2. Create and activate a virtual environment
-3. Install dependencies from requirements.txt
-4. Configure environment variables for email
-5. Apply migrations
-6. Create a superuser
-7. Run the development server
+## Security posture
 
----
+Security was the point of the rebuild. See [SECURITY.md](./SECURITY.md) for the full list. In short:
 
-## 📄 Project Structure
-
-- `users/` - User management (models, views, serializers, forms)
-- `projects/` - Project management and APIs
-- `comments/` - Commenting system with reporting
-- `frontend/` - React frontend with components and pages
-
----
-
-## 🙏 Acknowledgements
-
-Inspired by GoFundMe, Kickstarter, and other leading crowdfunding platforms.
+- HttpOnly session cookies + CSRF — no access tokens in `localStorage`.
+- Owner-only edits; no delete-by-API; "featured" requires a moderator.
+- Uploaded images are verified, re-encoded and stripped of GPS/EXIF data.
+- Rate limits on login, registration, password reset, donations, reports and AI calls.
+- Auth responses don't reveal which emails are registered.
+- All secrets and environment specifics come from environment variables.
+- Security headers (HSTS, nosniff, referrer policy, frame-deny) and HTTPS-only cookies in production.
+- 50 automated backend tests.
 
 ---
 
-*Ready to change the world, one project at a time!*
+## Run it locally
+
+**Requirements:** Python 3.13, Node 20.
+
+```bash
+# Backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # defaults are fine for local work
+python manage.py migrate
+python manage.py createsuperuser   # optional: an admin / first moderator
+python manage.py runserver         # API at http://localhost:8000
+
+# Frontend (second terminal)
+cd frontend
+npm install
+npm run dev                        # app at http://localhost:5173 (proxies /api to :8000)
+```
+
+Without SMTP settings, activation and reset emails print to the backend terminal — just copy the link from there.
+
+## Tests and checks
+
+```bash
+DJANGO_TESTING=1 DJANGO_SECRET_KEY=dev python manage.py test   # backend
+cd frontend && npm run lint && npm run build                   # frontend
+```
+
+CI runs all of the above on every push (see `.github/workflows/ci.yml`).
+
+---
+
+## Deploy
+
+The app ships as a single Docker image (multi-stage: build the React app, then serve it with Django). It runs on any container host — Render, Railway, Fly.io.
+
+### Render (recommended, has a free tier)
+
+1. Push this repo to GitHub.
+2. Create a **Cloudflare R2** bucket for photos; note the endpoint URL, an access key/secret, and a public bucket URL.
+3. In Render: **New → Blueprint**, point it at this repo (it reads `render.yaml`, creating the web service and a Postgres database).
+4. Fill the values marked `sync: false` in the Render dashboard:
+   - `DJANGO_ALLOWED_HOSTS` and `SITE_URL` → your Render URL (e.g. `ezwa.onrender.com` / `https://ezwa.onrender.com`)
+   - `DJANGO_CSRF_TRUSTED_ORIGINS` → `https://ezwa.onrender.com`
+   - Email: `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`
+   - Storage: `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_DOMAIN`
+   - Optional AI: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`
+   - `DJANGO_SECRET_KEY` and `DATABASE_URL` are set automatically.
+5. Deploy. Migrations run automatically before each release (`preDeployCommand`).
+6. In the Render shell, create your admin / first moderator: `python manage.py createsuperuser`.
+
+> Render's free Postgres expires after ~90 days and the free web service sleeps when idle — fine for a demo, upgrade for anything long-lived.
+
+All configuration is environment variables (see `.env.example`), so the same image runs anywhere.

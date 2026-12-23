@@ -18,7 +18,12 @@ function UserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const { pathname } = useLocation()
-  useEffect(() => setOpen(false), [pathname])
+  const [lastPath, setLastPath] = useState(pathname)
+  if (pathname !== lastPath) {
+    // Close the menu on navigation — adjust state during render (no effect needed).
+    setLastPath(pathname)
+    setOpen(false)
+  }
   useEffect(() => {
     if (!open) return
     const close = (e) => !ref.current?.contains(e.target) && setOpen(false)

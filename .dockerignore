@@ -1,0 +1,17 @@
+.git
+.github
+**/__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+db.sqlite3
+media/
+staticfiles/
+frontend/node_modules/
+frontend/dist/
+.env
+*.bundle
+EZWA-WORK-LOG.md
+.pytest_cache/
+.ruff_cache/
