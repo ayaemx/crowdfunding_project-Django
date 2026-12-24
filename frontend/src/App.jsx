@@ -1,18 +1,27 @@
-import { useEffect } from "react"
+import { lazy, Suspense, useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import Intro from "./components/Intro.jsx"
 import { Footer, Header, TabBar } from "./components/Layout.jsx"
 import { useAuth } from "./lib/auth.jsx"
 import Home from "./pages/Home.jsx"
 import Discover from "./pages/Discover.jsx"
-import Campaign from "./pages/Campaign.jsx"
-import CampaignForm from "./pages/CampaignForm.jsx"
-import Dashboard from "./pages/Dashboard.jsx"
-import Settings from "./pages/Settings.jsx"
-import Find from "./pages/Find.jsx"
-import Moderation from "./pages/Moderation.jsx"
 import NotFound from "./pages/NotFound.jsx"
-import { Activate, CheckEmail, ForgotPassword, Login, Register, ResetPassword } from "./pages/Auth.jsx"
+
+// Loaded when first opened, so a visitor reading the home page doesn't download the
+// moderation screens, the campaign editor and the account pages.
+const Campaign = lazy(() => import("./pages/Campaign.jsx"))
+const CampaignForm = lazy(() => import("./pages/CampaignForm.jsx"))
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"))
+const Settings = lazy(() => import("./pages/Settings.jsx"))
+const Find = lazy(() => import("./pages/Find.jsx"))
+const Moderation = lazy(() => import("./pages/Moderation.jsx"))
+const account = (name) => lazy(() => import("./pages/Auth.jsx").then((pages) => ({ default: pages[name] })))
+const Activate = account("Activate")
+const CheckEmail = account("CheckEmail")
+const ForgotPassword = account("ForgotPassword")
+const Login = account("Login")
+const Register = account("Register")
+const ResetPassword = account("ResetPassword")
 
 function RequireAuth({ children, staff = false }) {
   const { user, ready } = useAuth()
@@ -37,6 +46,7 @@ export default function App() {
       <Intro />
       <Header />
       <main id="main" tabIndex={-1}>
+        <Suspense fallback={<div className="page wrap" aria-busy="true" />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/discover" element={<Discover />} />
@@ -55,6 +65,7 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
       <Footer />
       <TabBar />

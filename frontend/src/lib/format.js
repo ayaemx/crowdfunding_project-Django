@@ -45,3 +45,6 @@ export function daysLeftLabel(project) {
 }
 
 export const plural = (n, word) => `${compact(n)} ${word}${Number(n) === 1 ? "" : "s"}`
+
+/** Readable address for a campaign. The number is what counts; the words are for people and search engines. */
+export const campaignPath = ({ id, slug }) => `/campaigns/${id}${slug ? `-${slug}` : ""}`

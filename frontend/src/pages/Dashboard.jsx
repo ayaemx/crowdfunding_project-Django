@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api, ApiError } from "../lib/api.js"
-import { date, money } from "../lib/format.js"
+import { campaignPath, date, money } from "../lib/format.js"
 import { CardSkeletons, Dialog, Empty, Field, FormError, Progress, useTitle, useToast } from "../components/ui.jsx"
 
 const STATUS_LABEL = {
@@ -126,7 +126,7 @@ function CampaignRow({ project, onChanged }) {
         <span className={`status-dot status-${project.status}`} aria-hidden="true" />
         <div>
           <h3 className="h3">
-            <Link to={`/campaigns/${project.id}`}>{project.title}</Link>
+            <Link to={campaignPath(project)}>{project.title}</Link>
           </h3>
           <p className="muted">
             {STATUS_LABEL[project.status] || project.status}

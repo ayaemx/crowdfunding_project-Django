@@ -30,7 +30,7 @@ function Gallery({ pictures, title, category }) {
   return (
     <div>
       <figure className="gallery-main">
-        <Cover src={current.url} category={category} alt={`${title} — ${index + 1} of ${pictures.length}`} />
+        <Cover src={current.url} category={category} alt={`${title} — ${index + 1} of ${pictures.length}`} fetchPriority="high" />
       </figure>
       {pictures.length > 1 && (
         <div className="thumbs">
@@ -59,10 +59,21 @@ function DonateDialog({ project, open, onClose }) {
   const [message, setMessage] = useState("")
   const [anonymous, setAnonymous] = useState(false)
   const remaining = Math.max(0, Number(project.target) - Number(project.raised))
+  const attempt = useRef({})
+  const attemptKey = (value) => {
+    if (attempt.current.amount !== value) attempt.current = { amount: value, key: crypto.randomUUID() }
+    return attempt.current.key
+  }
   const mutation = useMutation({
     mutationFn: () =>
-      api(`/projects/${project.id}/donate/`, { method: "POST", body: { amount, message, is_anonymous: anonymous } }),
+      api(`/projects/${project.id}/donate/`, {
+        method: "POST",
+        body: { amount, message, is_anonymous: anonymous },
+        // Same attempt, same key: a double click or a retry after a dropped connection donates once.
+        headers: { "Idempotency-Key": attemptKey(amount) },
+      }),
     onSuccess: (data) => {
+      attempt.current = {}
       queryClient.setQueryData(["project", String(project.id)], data.project)
       queryClient.invalidateQueries({ queryKey: ["backers", String(project.id)] })
       queryClient.invalidateQueries({ queryKey: ["home"] })
@@ -673,7 +684,7 @@ function Comments({ project }) {
 }
 
 export default function Campaign() {
-  const { id } = useParams()
+  const id = String(parseInt(useParams().id, 10)) // "12-clean-water" is campaign 12
   const [tab, setTab] = useState("story")
   const [donating, setDonating] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -683,7 +694,7 @@ export default function Campaign() {
     queryFn: () => api(`/projects/${id}/similar/`),
     enabled: Boolean(project),
   })
-  useTitle(project?.title)
+  useTitle(error ? "Campaign not available" : project?.title)
 
   if (isLoading) return <div className="page wrap" aria-busy="true"><div className="skeleton" style={{ height: 420 }} /></div>
   if (error)

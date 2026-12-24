@@ -2,9 +2,12 @@
 Django>=5.2.19,<5.3            # LTS (security support until April 2028)
 djangorestframework>=3.16,<4
 pillow>=11.2
-whitenoise>=6.9
+whitenoise[brotli]>=6.9
 gunicorn>=23
 dj-database-url>=3.0
 psycopg[binary]>=3.2
 requests>=2.32
+argon2-cffi>=23.1             # password hashing
+cryptography>=44              # personal fields encrypted at rest
+redis>=5.2                    # only used when REDIS_URL is set
 django-storages[s3]>=1.14     # optional: object storage for uploads in production

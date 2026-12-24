@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { compact, daysLeftLabel, money } from "../lib/format.js"
+import { campaignPath, compact, daysLeftLabel, money } from "../lib/format.js"
 import Cover from "./Cover.jsx"
 import { Progress } from "./ui.jsx"
 
@@ -22,17 +22,17 @@ export function Badges({ project }) {
   )
 }
 
-export default function ProjectCard({ project, wide = false, reason }) {
+export default function ProjectCard({ project, wide = false, first = false, reason }) {
   return (
     <article className={`card ${wide ? "card-wide" : ""}`}>
       <div className="card-media">
-        <Cover src={project.image} category={project.category} loading="lazy" width="800" height="600" />
+        <Cover src={project.image} category={project.category} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} width="800" height="600" />
         <Badges project={project} />
       </div>
       <div className="card-body">
         {project.category && <p className="card-category">{project.category.name}</p>}
         <h3 className="card-title">
-          <Link to={`/campaigns/${project.id}`}>{project.title}</Link>
+          <Link to={campaignPath(project)}>{project.title}</Link>
         </h3>
         <p className="card-summary">{project.summary}</p>
         {reason && <p className="card-reason">{reason}</p>}

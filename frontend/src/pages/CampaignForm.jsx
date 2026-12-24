@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { api, ApiError, toForm } from "../lib/api.js"
+import { campaignPath } from "../lib/format.js"
 import TagPicker from "../components/TagPicker.jsx"
 import { Field, FormError, useTitle, useToast } from "../components/ui.jsx"
 
@@ -179,7 +180,7 @@ export default function CampaignForm() {
       const method = editing ? "PATCH" : "POST"
       const project = await api(path, { method, form: toForm(payload) })
       toast(editing ? "Campaign updated." : "Campaign created.")
-      navigate(`/campaigns/${project.id}`, { replace: true })
+      navigate(campaignPath(project), { replace: true })
     } catch (err) {
       const e = err instanceof ApiError ? err : new ApiError(0, "error", "Something went wrong. Please try again.")
       setError(e)

@@ -6,7 +6,7 @@
 :root {
   --ink: #2a211a;
   --ink-2: #5b4c40;
-  --muted: #8c7c6d;
+  --muted: #766657; /* 4.5:1 or better on every paper tone */
   --line: #ece2d3;
   --tint: #f3ead8;
   --white: #fffdf9;
@@ -15,6 +15,7 @@
   --indigo-2: #8f3f22;
   --indigo-soft: #f5e7dc;
   --saffron: #cf9122;
+  --saffron-ink: #b57a14; /* saffron dark enough to read as text */
   --saffron-soft: #f6ead0;
   --pomegranate: #a8323e;
   --pomegranate-soft: #f8e7e8;
@@ -85,6 +86,10 @@ button {
   outline: 3px solid var(--saffron);
   outline-offset: 2px;
   border-radius: 4px;
+}
+/* Keeps the footer below the fold while a page loads, so it doesn't jump. */
+.page[aria-busy="true"] {
+  min-height: 100svh;
 }
 .sr-only {
   position: absolute;
@@ -280,7 +285,7 @@ button {
   font-family: "Reem Kufi", var(--font);
   font-size: 1.4rem;
   font-weight: 700;
-  color: var(--saffron);
+  color: var(--saffron-ink);
 }
 .main-nav {
   display: flex;
@@ -643,7 +648,7 @@ main:focus {
   flex-direction: column-reverse;
 }
 .impact-list dt {
-  color: #fbeadd;
+  color: #fff3ea;
 }
 .impact-list dd {
   margin: 0;
@@ -657,7 +662,7 @@ main:focus {
 }
 .impact-note {
   margin-top: 1.25rem;
-  color: #fbeadd;
+  color: #fff3ea;
   font-size: 0.88rem;
   text-align: center;
 }
@@ -1109,7 +1114,7 @@ main:focus {
 }
 .auth-side p {
   max-width: 30rem;
-  color: #fbeadd;
+  color: #fff3ea;
 }
 .auth-side .band {
   margin-top: 1rem;
@@ -1977,7 +1982,7 @@ main:focus {
 .site-footer {
   margin-top: 4rem;
   background: var(--indigo);
-  color: #fbeadd;
+  color: #fff3ea;
 }
 .footer-row {
   display: flex;
@@ -2170,7 +2175,7 @@ main:focus {
   line-height: 1.6;
 }
 .intro-hello-en {
-  color: #fbeadd;
+  color: #fff3ea;
   font-size: clamp(1rem, min(4vw, 3.4vh), 1.5rem);
   font-weight: 500;
 }

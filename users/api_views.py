@@ -3,14 +3,15 @@
 Design notes
 - Responses never reveal whether an email has an account (register, login and
   password reset all answer the same way for known and unknown addresses).
-- Login, registration and reset are rate limited per client.
+  They also take the same time: passwords are hashed either way and email goes out later.
+- Login, registration and reset are rate limited per client, and sign-in also per account.
 - Sessions live in an HttpOnly cookie; the browser's JavaScript never sees them.
 """
 
 import logging
 
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.db import transaction
@@ -24,6 +25,10 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from crowdfunding_projectt.observability import security_event
+
+from . import lockout
+from .mailer import later
 from .serializers import (
     ChangePasswordSerializer,
     DeleteAccountSerializer,
@@ -54,8 +59,12 @@ def _link(path, user, generator):
 
 
 def _send(user, subject, body):
+    later(_deliver, user.email, subject, body)
+
+
+def _deliver(address, subject, body):
     try:
-        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [address], fail_silently=False)
     except Exception:  # an email outage must not break sign-up; it's logged for the operator
         log.exception("Could not send '%s' email", subject)
 
@@ -109,8 +118,10 @@ class RegisterView(Throttled):
                     is_active=False,
                 )
             send_activation(user)
-        elif not existing.is_active:
-            send_activation(existing)
+        else:
+            User().set_password(data["password"])  # same hashing time as a new account
+            if not existing.is_active:
+                send_activation(existing)
         # Same answer either way, so this endpoint can't be used to find accounts.
         return Response(
             {"detail": "Check your inbox: we sent a link to activate your account."},
@@ -154,20 +165,31 @@ class LoginView(Throttled):
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"].strip().lower()
         password = serializer.validated_data["password"]
-        candidate = User.objects.filter(email__iexact=email).first()
-        if candidate is None:
+        if lockout.is_locked(email):
+            security_event("login_blocked", request, account=email)
+            return Response(
+                {"error": {
+                    "code": "throttled",
+                    "message": "Too many attempts for this account. Wait 15 minutes, or reset your password.",
+                }},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )  # fmt: skip
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
             User().set_password(password)  # spend the same hashing time as a real check
-            raise ValidationError({"detail": "Email or password is incorrect."})
-        if not candidate.check_password(password):
+        if user is None or not user.check_password(password):
+            failures = lockout.record_failure(email)
+            security_event("login_failed", request, account=email, failures=failures)
             raise ValidationError({"detail": "Email or password is incorrect."})
         # Only someone who knows the password learns that the account is inactive.
-        if not candidate.is_active:
+        if not user.is_active:
             return Response(
                 {"error": {"code": "inactive", "message": "Activate your account first: check your inbox for our email."}},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        user = authenticate(request, email=email, password=password) or candidate
+        lockout.clear(email)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        security_event("login_ok", request, account=email, level=logging.INFO, staff=user.is_staff)
         return Response({"user": me(request)})
 
 
@@ -214,6 +236,8 @@ class PasswordResetConfirmView(Throttled):
             raise ValidationError({"password": exc.detail})
         user.set_password(data["password"])
         user.save(update_fields=["password"])  # also invalidates the link and other sessions
+        lockout.clear(user.email)
+        security_event("password_reset", request, account=user.email, level=logging.INFO)
         return Response({"detail": "Password updated. You can sign in now."})
 
 
@@ -247,6 +271,7 @@ class ChangePasswordView(APIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password"])
         update_session_auth_hash(request, request.user)  # stay signed in here, sign out elsewhere
+        security_event("password_changed", request, level=logging.INFO)
         return Response({"detail": "Password changed."})
 
 
@@ -264,6 +289,7 @@ class DeleteAccountView(APIView):
             raise ValidationError(
                 {"detail": "You have campaigns with backers. Cancel or finish them before deleting your account."}
             )
+        security_event("account_deleted", request, level=logging.INFO)
         logout(request)
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -15,8 +15,8 @@ function csrfToken() {
   return match ? decodeURIComponent(match[1]) : ""
 }
 
-export async function api(path, { method = "GET", body, form } = {}) {
-  const headers = { Accept: "application/json" }
+export async function api(path, { method = "GET", body, form, headers: extra } = {}) {
+  const headers = { Accept: "application/json", ...extra }
   let payload
   if (form) {
     payload = form // FormData: the browser sets the multipart boundary

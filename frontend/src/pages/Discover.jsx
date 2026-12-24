@@ -127,11 +127,16 @@ export default function Discover() {
         </Empty>
       )}
       {data?.results?.length > 0 && (
-        <div className="grid" style={{ opacity: isFetching ? 0.6 : 1 }}>
-          {data.results.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </div>
+        <section aria-labelledby="results">
+          <h2 id="results" className="sr-only">
+            Results
+          </h2>
+          <div className="grid" style={{ opacity: isFetching ? 0.6 : 1 }}>
+            {data.results.map((project, i) => (
+              <ProjectCard key={project.id} project={project} first={i === 0} />
+            ))}
+          </div>
+        </section>
       )}
       {data && (data.next || data.previous) && (
         <nav className="pager" aria-label="Pages">

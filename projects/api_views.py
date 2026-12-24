@@ -2,7 +2,8 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, permissions, status, viewsets
@@ -84,11 +85,14 @@ class ProjectViewSet(
     def _filtered(self, qs):
         p = self.request.query_params
         if q := p.get("search", "").strip()[:100]:
-            qs = qs.filter(Q(title__icontains=q) | Q(details__icontains=q) | Q(tags__name__icontains=q)).distinct()
+            # Tags through a subquery: joining them would repeat rows and need DISTINCT
+            # over every column, which was the slowest part of searching.
+            tagged = Project.tags.through.objects.filter(tag__name__icontains=q).values("project_id")
+            qs = qs.filter(Q(title__icontains=q) | Q(details__icontains=q) | Q(pk__in=tagged))
         if category := p.get("category"):
             qs = qs.filter(category__slug=category)
         if tag := p.get("tag"):
-            qs = qs.filter(tags__name__iexact=tag)
+            qs = qs.filter(pk__in=Project.tags.through.objects.filter(tag__name__iexact=tag).values("project_id"))
         now = timezone.now()
         state = p.get("status", "running")
         if state == "running":
@@ -181,9 +185,14 @@ class ProjectViewSet(
     def donate(self, request, pk=None):
         serializer = DonateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        key = request.headers.get("Idempotency-Key", "").strip() or None
+        if key and len(key) > 64:
+            raise ValidationError({"detail": "Idempotency-Key is too long."})
         with transaction.atomic():
             # Lock the campaign row so status checks and the insert happen together.
             project = get_object_or_404(Project.objects.select_for_update(), pk=pk, is_hidden=False)
+            if key and (earlier := Donation.objects.filter(donor=request.user, idempotency_key=key).first()):
+                return self._replay(earlier, project, serializer.validated_data)
             if project.owner_id == request.user.id:
                 raise ValidationError({"detail": "You can't donate to your own campaign."})
             if project.status != "running":
@@ -192,13 +201,27 @@ class ProjectViewSet(
                     "ended": "This campaign has ended.",
                     "cancelled": "This campaign was cancelled.",
                 }.get(project.status, "This campaign isn't accepting donations.")})  # fmt: skip
-            donation = Donation.objects.create(donor=request.user, project=project, **serializer.validated_data)
+            donation = Donation.objects.create(
+                donor=request.user, project=project, idempotency_key=key, **serializer.validated_data
+            )
+        return self._donated(donation, status.HTTP_201_CREATED)
+
+    def _donated(self, donation, code):
         return Response(
             {
-                "donation": BackerSerializer(donation, context={"request": request}).data,
-                "project": self._detail(project.pk),
+                "donation": BackerSerializer(donation, context={"request": self.request}).data,
+                "project": self._detail(donation.project_id),
             },
-            status=status.HTTP_201_CREATED,
+            status=code,
+        )
+
+    def _replay(self, earlier, project, data):
+        """The same click again: answer with the first donation, and record nothing new."""
+        if earlier.project_id == project.pk and earlier.amount == data["amount"]:
+            return self._donated(earlier, status.HTTP_200_OK)
+        return Response(
+            {"error": {"code": "conflict", "message": "This donation was already sent with different details."}},
+            status=status.HTTP_409_CONFLICT,
         )
 
     @action(detail=True, methods=["get"], permission_classes=[permissions.AllowAny])
@@ -235,15 +258,22 @@ class ProjectViewSet(
     def similar(self, request, pk=None):
         project = self.get_object()
         tag_ids = list(project.tags.values_list("id", flat=True))
-        qs = (
-            base_queryset()
-            .running()
+        # Choose the six with a light query first, then load totals and photos for those six
+        # only. Doing both in one query computed every total for every candidate.
+        shared = Project.tags.through.objects.filter(project=OuterRef("pk"), tag__in=tag_ids).values("project")
+        donors = Donation.objects.filter(project=OuterRef("pk")).values("project")
+        picks = list(
+            Project.objects.running()
             .exclude(pk=project.pk)
-            .filter(Q(category=project.category) | Q(tags__in=tag_ids))
-            .annotate(shared=Count("tags", filter=Q(tags__in=tag_ids), distinct=True))
-            .order_by("-shared", "-backers")
-            .distinct()[:6]
+            .annotate(
+                shared=Coalesce(Subquery(shared.annotate(n=Count("id")).values("n")), 0),
+                fans=Coalesce(Subquery(donors.annotate(n=Count("donor", distinct=True)).values("n")), 0),
+            )
+            .filter(Q(category=project.category) | Q(shared__gt=0))
+            .order_by("-shared", "-fans", "-id")
+            .values_list("pk", flat=True)[:6]
         )
+        qs = sorted(base_queryset().filter(pk__in=picks), key=lambda p: picks.index(p.pk))
         return Response(ProjectCardSerializer(qs, many=True, context={"request": request}).data)
 
     # --- The signed-in user's own data ---------------------------------------

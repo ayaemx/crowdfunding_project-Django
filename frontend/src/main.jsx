@@ -13,6 +13,19 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
 })
 
+// A tab left open across a deploy asks for files of the old build. Load the new one, once.
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const last = Number(sessionStorage.getItem("ezwa:reloaded") || 0)
+    if (Date.now() - last < 60_000) return
+    sessionStorage.setItem("ezwa:reloaded", String(Date.now()))
+  } catch {
+    return
+  }
+  event.preventDefault()
+  window.location.reload()
+})
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

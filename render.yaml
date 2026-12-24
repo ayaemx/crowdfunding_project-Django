@@ -23,6 +23,8 @@ services:
           property: connectionString
       - key: DJANGO_SECRET_KEY
         generateValue: true          # Render generates and stores a strong key
+      - key: DATA_ENCRYPTION_KEYS     # encrypts phone, birth date and Facebook link in the database
+        generateValue: true
       - key: DJANGO_DEBUG
         value: "0"
       - key: SITE_NAME
@@ -59,6 +61,9 @@ services:
       - key: S3_SECRET_ACCESS_KEY
         sync: false
       - key: S3_PUBLIC_DOMAIN
+        sync: false
+      # Google Search Console > HTML tag: only the value inside content="..." (optional)
+      - key: GOOGLE_SITE_VERIFICATION
         sync: false
       # AI assistant (optional; falls back to rule-based guidance if unset)
       - key: CLOUDFLARE_ACCOUNT_ID

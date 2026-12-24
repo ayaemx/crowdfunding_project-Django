@@ -51,6 +51,9 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is off.")
 
+# Keys for the encrypted personal fields (see crypto.py). Empty: derived from SECRET_KEY.
+DATA_ENCRYPTION_KEYS = env_list("DATA_ENCRYPTION_KEYS")
+
 # Render tells each service its own public hostname, so a deploy there needs no
 # manual host settings. Set the variables below for a custom domain or another host.
 RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME", "")
@@ -60,6 +63,10 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 if RENDER_HOST:
     ALLOWED_HOSTS.append(RENDER_HOST)
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
+
+# The one header that carries the visitor's address (see network.py). Render sits behind
+# Cloudflare, which overwrites this header, so visitors can't forge it.
+CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", "CF-Connecting-IP" if RENDER_HOST else "")
 
 # Public URL of the site, used in activation and password-reset emails.
 SITE_URL = (env("SITE_URL") or (f"https://{RENDER_HOST}" if RENDER_HOST else "http://localhost:5173")).rstrip("/")
@@ -84,8 +91,11 @@ INSTALLED_APPS = [
 ]
 
 AUTH_USER_MODEL = "users.User"
+# The donation index carries extra columns on Postgres; SQLite (local) just ignores them.
+SILENCED_SYSTEM_CHECKS = ["models.W040"]
 
 MIDDLEWARE = [
+    "crowdfunding_projectt.observability.RequestLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -133,6 +143,12 @@ else:
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Passwords ------------------------------------------------------------------
+# New passwords use Argon2id. Older PBKDF2 hashes still work and are upgraded the next
+# time their owner signs in.
+PASSWORD_HASHERS = [
+    "users.hashers.LeanArgon2Hasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
@@ -153,6 +169,7 @@ if env("EMAIL_HOST") and env("EMAIL_HOST_USER"):
     EMAIL_TIMEOUT = 20
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+MAIL_IN_BACKGROUND = not TESTING
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", f"{SITE_NAME} <no-reply@localhost>")
 
 # --- Internationalisation -------------------------------------------------------
@@ -171,9 +188,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 12,
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
-        "rest_framework.throttling.ScopedRateThrottle",
+        "crowdfunding_projectt.throttles.AnonThrottle",
+        "crowdfunding_projectt.throttles.UserThrottle",
+        "crowdfunding_projectt.throttles.ScopedThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "300/hour",
@@ -211,12 +228,16 @@ if not DEBUG and not TESTING:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    SECURE_REDIRECT_EXEMPT = [r"^(healthz|readyz)$"]
 
 # --- Static files and uploads ----------------------------------------------------
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
+
+# Vite puts a hash of the content in each file name, so those can be cached for good.
+# WhiteNoise only recognises Django's own hashes by itself, and gave these 60 seconds.
+WHITENOISE_IMMUTABLE_FILE_TEST = r"(^/static/assets/.+-[\w-]{8}\.\w+$)|(\.[0-9a-f]{12}\.\w+$)"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -251,8 +272,20 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024  # 5 images × 5 MB plus form fields
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 200
 
-# --- Cache (used by the API rate limits) ----------------------------------------
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# --- Cache (rate limits, failed sign-ins, the home page) -------------------------
+# In memory by default, which is exact only while there is ONE worker process (start.sh
+# runs one, with threads). Set REDIS_URL before adding workers, or each one counts alone.
+if env("REDIS_URL"):
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": env("REDIS_URL")}}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            # The default of 300 entries would let an attacker push their own counter out.
+            "OPTIONS": {"MAX_ENTRIES": 50_000},
+        }
+    }
+HOME_CACHE_SECONDS = 0 if TESTING else 60
 
 # --- AI campaign assistant (optional) --------------------------------------------
 # Uses Cloudflare Workers AI over its REST API. Without these, the assistant falls
@@ -262,10 +295,27 @@ AI_API_TOKEN = env("CLOUDFLARE_AI_TOKEN", "")
 AI_MODEL = env("AI_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
 
 # --- Logging --------------------------------------------------------------------
+SLOW_REQUEST_MS = 1000
+QUIET_PATHS = {"/healthz", "/readyz"}  # the platform asks every few seconds
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"json": {"()": "crowdfunding_projectt.observability.JsonFormatter"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", **({} if DEBUG or TESTING else {"formatter": "json"})},
+    },
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
-    "loggers": {"django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        **({"ezwa": {"level": "CRITICAL"}, "django.request": {"level": "CRITICAL"}} if TESTING else {}),
+    },
 }
+
+# --- Search engines ---------------------------------------------------------------
+# From Google Search Console > HTML tag: only the value inside content="…".
+GOOGLE_SITE_VERIFICATION = env("GOOGLE_SITE_VERIFICATION", "")
+
+# Published at /.well-known/security.txt
+SECURITY_CONTACT = env(
+    "SECURITY_CONTACT", "https://github.com/ayaemx/crowdfunding_project-Django/security/advisories/new"
+)

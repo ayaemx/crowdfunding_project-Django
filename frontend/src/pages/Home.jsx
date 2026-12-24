@@ -136,6 +136,7 @@ function HeroMascot() {
             src={group}
             width="804"
             height="770"
+            fetchPriority="high"
             alt="A grandmother surrounded by her family — her ezwa."
           />
         </picture>

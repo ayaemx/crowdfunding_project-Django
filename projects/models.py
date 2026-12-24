@@ -5,6 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
+from django.utils.text import slugify
 
 
 class ProjectPicture(models.Model):
@@ -102,9 +103,22 @@ class Project(models.Model):
             models.Index(fields=["is_hidden", "is_active", "end_time"]),
             models.Index(fields=["featured_status"]),
         ]
+        # The last line of defence: true whichever code path, script or admin page writes.
+        constraints = [
+            models.CheckConstraint(condition=models.Q(total_target__gt=0), name="project_target_positive"),
+            models.CheckConstraint(
+                condition=models.Q(end_time__gt=models.F("start_time")), name="project_ends_after_it_starts"
+            ),
+        ]
 
     def __str__(self):
         return self.title
+
+    @property
+    def slug(self) -> str:
+        """Readable part of the address: /campaigns/12-clean-water. The id decides which
+        campaign it is, so a renamed campaign keeps working under its old links."""
+        return slugify(self.title, allow_unicode=True)[:70].strip("-")
 
     @property
     def total_raised(self) -> Decimal:
@@ -148,9 +162,20 @@ class Donation(models.Model):
     donation_date = models.DateTimeField(auto_now_add=True)
     message = models.TextField(blank=True, null=True, max_length=500)
     is_anonymous = models.BooleanField(default=False)
+    # Sent by the app with each donation attempt, so a double click or a retry after a
+    # lost connection is recognised instead of donating twice.
+    idempotency_key = models.CharField(max_length=64, null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-donation_date"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="donation_amount_positive"),
+            models.UniqueConstraint(fields=["donor", "idempotency_key"], name="donation_once_per_key"),
+        ]
+        indexes = [
+            # Holds everything the totals need, so Postgres sums a campaign from the index alone.
+            models.Index(fields=["project"], include=["amount", "donor"], name="donation_totals"),
+        ]
 
     def __str__(self):
         return f"{self.amount} to {self.project_id} by {self.donor_id}"
@@ -167,6 +192,9 @@ class Rating(models.Model):
     class Meta:
         unique_together = ("user", "project")
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name="rating_one_to_five"),
+        ]
 
     def __str__(self):
         return f"{self.rating}/5 for {self.project_id}"

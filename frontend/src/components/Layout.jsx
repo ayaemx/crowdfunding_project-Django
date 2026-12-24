@@ -5,7 +5,7 @@ import { Avatar } from "./ui.jsx"
 
 function Logo() {
   return (
-    <Link to="/" className="logo" aria-label="Ezwa, home">
+    <Link to="/" className="logo" aria-label="ezwa عزوة, home">
       <span className="logo-latin">ezwa</span>
       <span className="logo-arabic" lang="ar">
         عزوة
@@ -117,7 +117,7 @@ const TABS = [
   ],
   [
     "/start",
-    "Start",
+    "Create",
     <g key="i">
       <circle className="shape" cx="12" cy="12" r="8.75" />
       <path className="mark" d="M12 8.25v7.5M8.25 12h7.5" />

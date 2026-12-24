@@ -14,7 +14,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import serializers
 
 MAX_BYTES = 5 * 1024 * 1024
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 MIN_SIDE = 300
 MAX_SIDE = 2000  # longest side after resizing
 Image.MAX_IMAGE_PIXELS = 40_000_000  # refuse decompression bombs
@@ -24,16 +24,15 @@ def clean_image(upload, *, min_side: int = MIN_SIDE) -> ContentFile:
     if upload.size > MAX_BYTES:
         raise serializers.ValidationError("Each image must be 5 MB or smaller.")
     try:
-        with Image.open(upload) as probe:
-            fmt = probe.format
+        # Only these decoders ever touch the file: each other format Pillow can read (TIFF,
+        # EPS, PSD…) is code an attacker could aim at.
+        with Image.open(upload, formats=ALLOWED_FORMATS) as probe:
             probe.verify()
         upload.seek(0)
-        image = Image.open(upload)
+        image = Image.open(upload, formats=ALLOWED_FORMATS)
         image.load()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):
         raise serializers.ValidationError("That file isn't a valid image. Use a JPEG, PNG or WebP photo.")
-    if fmt not in ALLOWED_FORMATS:
-        raise serializers.ValidationError("Use a JPEG, PNG or WebP image.")
     if min(image.size) < min_side:
         raise serializers.ValidationError(f"Images must be at least {min_side} pixels on each side.")
 

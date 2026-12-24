@@ -70,11 +70,12 @@ class ProjectCardSerializer(serializers.ModelSerializer):
     summary = serializers.SerializerMethodField()
     owner = serializers.SerializerMethodField()
     rating = serializers.SerializerMethodField()
+    slug = serializers.CharField(read_only=True)
 
     class Meta:
         model = Project
         fields = [
-            "id", "title", "summary", "category", "image", "raised", "target", "currency",
+            "id", "slug", "title", "summary", "category", "image", "raised", "target", "currency",
             "funded_percent", "backers", "days_left", "status", "is_featured", "owner",
             "start_time", "end_time", "rating", "created_at",
         ]  # fmt: skip

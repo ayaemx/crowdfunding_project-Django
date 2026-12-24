@@ -38,10 +38,7 @@ class RegisterSerializer(serializers.Serializer):
             run_password_validators(attrs["password"], probe)
         except serializers.ValidationError as exc:
             raise serializers.ValidationError({"password": exc.detail})
-        phone = attrs.get("phone_number") or None
-        if phone and User.objects.filter(phone_number=phone).exists():
-            raise serializers.ValidationError({"phone_number": "This number is already registered."})
-        attrs["phone_number"] = phone
+        attrs["phone_number"] = attrs.get("phone_number") or None
         return attrs
 
 
@@ -85,6 +82,7 @@ class MeSerializer(serializers.ModelSerializer):
         r"^https://(www\.|m\.)?facebook\.com/[A-Za-z0-9.\-_/?=]{2,200}$", required=False, allow_blank=True, allow_null=True,
         error_messages={"invalid": "Use a link that starts with https://facebook.com/"},
     )  # fmt: skip
+    birthdate = serializers.DateField(required=False, allow_null=True)
     country = serializers.CharField(max_length=60, required=False, allow_blank=True, allow_null=True)
     avatar = serializers.SerializerMethodField()
     profile_picture = serializers.FileField(write_only=True, required=False, allow_null=True)
@@ -108,10 +106,7 @@ class MeSerializer(serializers.ModelSerializer):
         return clean_image(value, min_side=96) if value else None
 
     def validate_phone_number(self, value):
-        value = value or None
-        if value and User.objects.filter(phone_number=value).exclude(pk=self.instance.pk).exists():
-            raise serializers.ValidationError("This number is already registered.")
-        return value
+        return value or None
 
     def validate_country(self, value):
         return clean_text(value) or None
