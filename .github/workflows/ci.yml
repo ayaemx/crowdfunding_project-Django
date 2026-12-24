@@ -78,3 +78,5 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Secrets in the code or its history
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.2 git /repo --redact --no-banner
+      - name: No database files, now or in the history
+        run: '! git log --all --name-only --format= | grep -E "\.(sqlite3?|db|dump)(\.|$)"'

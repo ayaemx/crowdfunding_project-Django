@@ -40,7 +40,7 @@ The same contact is published at `/.well-known/security.txt`.
 
 **Operations**
 - Every request has an id. Security events are JSON lines; Wazuh rules are in `ops/wazuh`.
-- CI scans dependencies, code patterns and the full git history for secrets.
+- CI scans dependencies, code patterns and the full git history for secrets (`.gitleaks.toml` adds rules of our own).
 - All secrets come from environment variables. The app refuses to start in production without its key.
 
 ## Known limits
