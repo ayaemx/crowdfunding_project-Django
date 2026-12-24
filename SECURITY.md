@@ -1,7 +1,6 @@
 # Security
 
-Security is the focus of this project. This document describes how the app
-protects users and how to report a problem.
+How the app protects the people who use it, and how to report a problem.
 
 ## Reporting a vulnerability
 
@@ -9,39 +8,43 @@ Please report security issues privately rather than opening a public issue.
 Open a GitHub security advisory on this repository, or contact the maintainer
 directly. We aim to acknowledge reports within a few days.
 
+The same contact is published at `/.well-known/security.txt`.
+
 ## Controls in place
 
-**Authentication & sessions**
-- HttpOnly, SameSite=Lax session cookies; CSRF protection on all unsafe methods.
-- No access tokens in `localStorage` (so injected scripts can't read credentials).
-- Email activation required; password reset over single-use, time-limited links (24h).
-- Login, registration and password-reset responses don't reveal whether an email is registered.
+**Accounts and sessions**
+- Passwords hashed with Argon2id (OWASP baseline); older hashes upgrade at the next sign-in.
+- HttpOnly, SameSite=Lax session cookies and CSRF protection. No tokens in `localStorage`.
+- Email activation, and password reset through single-use links that expire in 24 hours.
+- Sign-up, sign-in and reset answer the same way, in about the same time, whether or not an account exists.
+- Limits per client network, plus a 15-minute pause for an account after 10 failed sign-ins.
+
+**Personal data**
+- Phone, birth date and Facebook link are encrypted in the database, with key rotation.
+- Logs never hold email addresses, query strings, request bodies or cookies. Accounts appear as a keyed hash.
+- Photos are re-encoded, which removes GPS and other metadata.
+- People can delete their own account.
 
 **Authorisation**
-- Campaigns are editable only by their owner; there is no delete-by-API.
-- "Featured" placement requires a moderator decision.
-- Moderation actions are restricted to staff and are recorded.
+- Campaigns are editable only by their owner, and never deleted through the API.
+- Moderation is for staff only, and reports record who reviewed them.
 
-**Input & uploads**
-- Server-side validation of all donation, campaign and account input.
-- Uploaded images are verified as real images, re-encoded, and stripped of GPS/EXIF metadata.
-- Upload size and field-count limits.
+**Input**
+- All input is validated on the server; all database access goes through the ORM with bound parameters.
+- Database constraints refuse impossible rows even if a check in the code is missed.
+- Uploads can only reach the JPEG, PNG and WebP decoders, with size and pixel limits.
 
-**Abuse limits (rate limiting)**
-- Scoped limits on login, registration, password reset, donations, writes, reports and AI calls.
+**Network and browser**
+- The client address comes only from the header the platform's edge overwrites; `X-Forwarded-For` is ignored.
+- HTTPS only, HSTS, a strict Content-Security-Policy with no inline scripts, `nosniff`, no framing, COOP and CORP.
 
-**Transport & headers (production)**
-- HTTPS-only cookies, HSTS, SSL redirect.
-- `X-Content-Type-Options: nosniff`, referrer policy, `X-Frame-Options: DENY`, COOP.
+**Operations**
+- Every request has an id. Security events are JSON lines; Wazuh rules are in `ops/wazuh`.
+- CI scans dependencies, code patterns and the full git history for secrets.
+- All secrets come from environment variables. The app refuses to start in production without its key.
 
-**Secrets & configuration**
-- All secrets and environment specifics come from environment variables; none are committed.
-- `DEBUG` is off in production and the app refuses to start without an explicit `DJANGO_SECRET_KEY`.
+## Known limits
 
-## Known item from this repo's history
-
-An earlier commit on the public `main` branch contained a hard-coded email
-credential (and an old database backup). The current code reads that credential
-from an environment variable, but **the value remains in git history**. If you
-forked or deployed from an old commit: treat that credential as compromised,
-revoke/rotate it, and set a fresh one via environment variables.
+- Email addresses are stored readable, because sign-in and messages need them.
+- With the default single process, limits are held in memory and reset when the server restarts.
+- The Wazuh rules are checked for valid XML and matching event names in CI, not against a running manager.

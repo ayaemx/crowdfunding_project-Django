@@ -3,8 +3,12 @@
 A crowdfunding platform for causes in Egypt — start a campaign, tell its story, and
 back the ones you believe in. *Ezwa* means the people who have your back.
 
-This is a from-scratch v2 rebuild of an earlier team project, rebuilt around a
-secure, validated API and a modern React front end.
+**Live:** https://ezwa.onrender.com (free hosting: the first visit can take a minute to wake up)
+
+This started in 2025 as a team training project. This version is a return to it: the same
+idea, rebuilt and reviewed the way production systems are, from four angles: backend,
+security, network and search. **[docs/ENGINEERING.md](./docs/ENGINEERING.md)** lists what
+was wrong, what changed, and the measurements before and after.
 
 ---
 
@@ -34,7 +38,10 @@ Security was the point of the rebuild. See [SECURITY.md](./SECURITY.md) for the 
 - Auth responses don't reveal which emails are registered.
 - All secrets and environment specifics come from environment variables.
 - Security headers (HSTS, nosniff, referrer policy, frame-deny) and HTTPS-only cookies in production.
-- 50 automated backend tests.
+- Passwords hashed with Argon2id; phone, birth date and Facebook link encrypted in the database.
+- Limits per real client address (forged proxy headers are ignored) and per account.
+- Security events as JSON, with ready-made Wazuh rules in [ops/wazuh](./ops/wazuh).
+- 104 automated backend tests, run on Postgres in CI, plus dependency, code and secret scans.
 
 ---
 
@@ -88,6 +95,10 @@ The app ships as a single Docker image (multi-stage: build the React app, then s
 5. Deploy. `start.sh` applies migrations and creates the default categories on start.
 
 > `DEMO_DATA=1` fills the site with fictional campaigns, clearly labelled as a demo; set it to `0` and redeploy to remove them.
+
+> The free setup runs one process, so limits are counted in memory. Set `REDIS_URL` before running more than one worker.
+
+> For Google Search Console, set `GOOGLE_SITE_VERIFICATION`, then submit `/sitemap.xml` there.
 
 > Render's free Postgres expires 30 days after creation and the free web service sleeps when idle: fine for a demo, upgrade for anything long-lived.
 
