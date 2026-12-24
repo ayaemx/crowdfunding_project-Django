@@ -6,13 +6,12 @@ from .models import User
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    # FIXED: Changed mobile_phone to phone_number
-    list_display = ['email', 'first_name', 'last_name', 'phone_number', 'is_active', 'is_staff', 'date_joined']
+    # Phone numbers stay off the list page: open one account to see its details.
+    list_display = ['email', 'first_name', 'last_name', 'is_active', 'is_staff', 'date_joined']
     list_filter = ['is_active', 'is_staff', 'is_superuser', 'date_joined', 'last_login']
-    search_fields = ['email', 'first_name', 'last_name', 'phone_number']
+    search_fields = ['email', 'first_name', 'last_name']  # the phone is encrypted, so it can't be searched
     ordering = ['-date_joined']
 
-    # FIXED: Updated fieldsets to use phone_number
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
         ('Personal info', {

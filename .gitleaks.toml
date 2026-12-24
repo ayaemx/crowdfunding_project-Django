@@ -1,0 +1,21 @@
+# The default rules miss the leak this project really had in 2025: a mail password written
+# into settings.py. (It also had database files; CI refuses those by name, since Gitleaks
+# doesn't look inside binary files.)
+[extend]
+useDefault = true
+
+[[rules]]
+id = "mail-app-password"
+description = "Gmail app password (four groups of four letters)"
+regex = '''['"]([a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4})['"]'''
+
+[[rules]]
+id = "password-in-settings"
+description = "A password written into the settings instead of read from the environment"
+regex = '''(?i)(?:EMAIL_HOST_PASSWORD|SECRET_KEY)\s*=\s*['"]([^'"]{12,})['"]'''
+  [[rules.allowlists]]
+  regexes = ['''dev-only-insecure-key''']
+
+[allowlist]
+description = "Made-up passwords for made-up people in the tests"
+paths = ['''^tests/''']

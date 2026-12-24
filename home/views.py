@@ -1,94 +1,60 @@
-# home/views.py - FIXED VERSION WITH PROPER IMPORTS
-from django.shortcuts import render
-from django.db.models import Avg, Count, Q
-from django.utils import timezone  # *** ADD MISSING IMPORT ***
-from projects.models import Project
-from categories.models import Category
-from tags.models import Tag
+from datetime import timedelta
+from functools import lru_cache
+from urllib.parse import quote
+
+from django.conf import settings
+from django.http import HttpResponse, HttpResponsePermanentRedirect
+from django.utils import timezone
+from django.views.decorators.cache import cache_control
+from django.views.decorators.csrf import ensure_csrf_cookie
+
+from . import seo
 
 
-def home_view(request):
-    """Complete homepage view with debug info"""
-    print("=== HOME VIEW DEBUG ===")
-
-    try:
-        # 1. Latest 5 projects
-        latest_projects = Project.objects.filter(is_active=True).order_by('-created_at')[:5]
-        print(f"Latest projects: {latest_projects.count()}")
-
-        # 2. Categories with project counts
-        categories = Category.objects.annotate(
-            projects_count=Count('projects', filter=Q(projects__is_active=True))
-        ).order_by('name')
-        print(f"Categories: {categories.count()}")
-
-        # 3. Top rated projects (if any)
-        top_rated_projects = Project.objects.annotate(
-            avg_rating=Avg('ratings__rating')
-        ).filter(
-            is_active=True,
-            avg_rating__isnull=False
-        ).order_by('-avg_rating')[:5]
-        print(f"Top rated projects: {top_rated_projects.count()}")
-
-        # 4. Featured projects
-        featured_projects = Project.objects.filter(
-            is_featured=True,
-            is_active=True
-        ).order_by('-created_at')[:5]
-        print(f"Featured projects: {featured_projects.count()}")
-
-        context = {
-            'latest_projects': latest_projects,
-            'categories': categories,
-            'top_rated_projects': top_rated_projects,
-            'featured_projects': featured_projects,
-            'total_projects': Project.objects.filter(is_active=True).count(),
-            'total_categories': categories.count(),
-        }
-
-        print(f"Context keys: {list(context.keys())}")
-        print("=== END HOME DEBUG ===")
-
-    except Exception as e:
-        print(f"ERROR in home view: {str(e)}")
-        # Fallback context
-        context = {
-            'latest_projects': [],
-            'categories': [],
-            'top_rated_projects': [],
-            'featured_projects': [],
-            'error': str(e),
-            'total_projects': 0,
-            'total_categories': 0,
-        }
-
-    return render(request, 'home/index.html', context)
+@lru_cache(maxsize=2)
+def _index_html(path, changed):  # `changed` makes a rebuilt frontend show up without a restart
+    return path.read_text(encoding="utf-8")
 
 
-def search_view(request):
-    """Search functionality"""
-    query = request.GET.get('q', '').strip()
-    projects = []
-    search_performed = False
-
-    if query:
-        search_performed = True
-        projects = Project.objects.filter(
-            Q(title__icontains=query) | Q(tags__name__icontains=query),
-            is_active=True
-        ).distinct()
-
-    context = {
-        'query': query,
-        'projects': projects,
-        'search_performed': search_performed,
-        'results_count': projects.count() if search_performed else 0,
-    }
-
-    return render(request, 'home/search_results.html', context)
+@ensure_csrf_cookie
+def spa(request):
+    """The React app's page for any non-API address, with the head filled in for that address."""
+    page = seo.page_for(request.path, request.GET, request.user)
+    if page.redirect:
+        query = request.META.get("QUERY_STRING")
+        return HttpResponsePermanentRedirect(quote(page.redirect) + (f"?{query}" if query else ""))
+    index = settings.FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return HttpResponse(
+            "The frontend is not built yet. Run `npm run build` in frontend/, or use the Vite dev server.",
+            content_type="text/plain",
+            status=503,
+        )
+    html = seo.render(_index_html(index, index.stat().st_mtime), page)
+    response = HttpResponse(html, content_type="text/html; charset=utf-8", status=page.status)
+    response.headers["Cache-Control"] = "no-cache"  # always ask: it names the current build's files
+    return response
 
 
-def about_view(request):
-    """About page"""
-    return render(request, 'home/about.html', {})
+@cache_control(public=True, max_age=3600)
+def robots(request):
+    # /api/ is not blocked on purpose: Google needs it to render the pages. The API answers
+    # with "X-Robots-Tag: noindex" instead, and private pages carry a noindex tag that a
+    # crawler could never read if it were blocked here.
+    return HttpResponse(f"User-agent: *\nAllow: /\n\nSitemap: {settings.SITE_URL}/sitemap.xml\n", content_type="text/plain")
+
+
+@cache_control(public=True, max_age=3600)
+def sitemap(request):
+    return HttpResponse(seo.sitemap(), content_type="application/xml")
+
+
+@cache_control(public=True, max_age=86400)
+def security_txt(request):
+    """RFC 9116: where to report a vulnerability."""
+    expires = (timezone.now() + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    return HttpResponse(
+        f"Contact: {settings.SECURITY_CONTACT}\nExpires: {expires}\nPreferred-Languages: en, ar\n"
+        f"Canonical: {settings.SITE_URL}/.well-known/security.txt\n",
+        content_type="text/plain",
+    )

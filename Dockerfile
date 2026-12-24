@@ -1,36 +1,38 @@
-FROM python:3.11-slim
+# Ezwa — one image that builds the React frontend and serves it with the Django API.
+# Multi-stage so the final image carries only the Python runtime plus the built assets.
 
-# Set environment variables - FIXED FORMAT
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# --- Stage 1: build the React frontend -----------------------------------------
+FROM node:20-bookworm-slim AS frontend
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
 
-# Set work directory
+# --- Stage 2: the Django application -------------------------------------------
+FROM python:3.13-slim-bookworm AS app
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        postgresql-client \
-        build-essential \
-        libpq-dev \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN pip install -r requirements.txt
 
-# Install Python dependencies
-COPY requirements.txt /app/
-RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+# Bring in the compiled frontend from stage 1 (frontend/dist is git-ignored).
+COPY --from=frontend /app/frontend/dist ./frontend/dist
 
-# Copy project
-COPY . /app/
+# Compress and hash static files at build time (no database needed here).
+RUN DJANGO_DEBUG=0 DJANGO_TESTING=0 \
+    DJANGO_SECRET_KEY=build-time-only-not-used-at-runtime \
+    DJANGO_ALLOWED_HOSTS=localhost \
+    python manage.py collectstatic --noinput
 
-# Create media and static directories
-RUN mkdir -p /app/media /app/static
-
-# Collect static files (ignore errors for now)
-RUN python manage.py collectstatic --noinput || true
-
-# Expose port
 EXPOSE 8000
+# Run as an unprivileged user; it only needs to write local uploads.
+RUN useradd --create-home app && mkdir -p media && chown -R app:app media
+USER app
 
-# Run the application
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+# start.sh migrates, prepares a fresh database, then starts gunicorn on $PORT.
+CMD ["sh", "start.sh"]

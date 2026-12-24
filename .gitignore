@@ -31,3 +31,12 @@ db.sqlite3
 
 # Ignore virtual environment folders (optional but recommended)
 
+
+# Local state and secrets
+.env.*
+!.env.example
+staticfiles/
+node_modules/
+frontend/dist/
+db.sqlite3*
+*.sqlite3.backup

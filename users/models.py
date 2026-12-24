@@ -1,26 +1,17 @@
-# users/models.py - UPDATED VERSION
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-from django.core.validators import RegexValidator
 from django.urls import reverse
-from .managers import CustomUserManager  # Import the custom manager
+
+from crowdfunding_projectt.crypto import EncryptedDateField, EncryptedTextField
+
+from .managers import CustomUserManager
 
 
 class User(AbstractUser):
-    # Egyptian phone validator
-    egyptian_phone_validator = RegexValidator(
-        regex=r'^01[0125][0-9]{8}$',
-        message="Enter a valid Egyptian phone number (e.g., 01XXXXXXXXX)."
-    )
-
-    phone_number = models.CharField(
-        max_length=15,
-        unique=True,
-        validators=[egyptian_phone_validator],
-        help_text="Egyptian phone number format: 01XXXXXXXXX",
-        blank=True,
-        null=True
-    )
+    # Personal details are encrypted in the database (see crowdfunding_projectt/crypto.py).
+    # The phone is optional, checked by the API, and not unique: it isn't verified, so
+    # "already registered" would only tell strangers who has an account here.
+    phone_number = EncryptedTextField(blank=True, null=True)
 
     profile_picture = models.ImageField(
         upload_to='profile_pics/',
@@ -29,8 +20,8 @@ class User(AbstractUser):
         help_text="Upload your profile picture"
     )
 
-    birthdate = models.DateField(blank=True, null=True)
-    facebook_profile = models.URLField(blank=True, null=True)
+    birthdate = EncryptedDateField(blank=True, null=True)
+    facebook_profile = EncryptedTextField(blank=True, null=True)
     country = models.CharField(max_length=100, blank=True, null=True)
     email = models.EmailField(unique=True)
 

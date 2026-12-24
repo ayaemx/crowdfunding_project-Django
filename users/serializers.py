@@ -1,161 +1,127 @@
+from django.contrib.auth import get_user_model, password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from django.contrib.auth import authenticate
-from django.contrib.auth.password_validation import validate_password
-from .models import User
-import re
+
+from projects.images import clean_image
+from projects.serializers import absolute, clean_text
+
+User = get_user_model()
+
+NAME_RE = r"^[^\d<>{}\[\]\\/|@#$%^*=+_~`]{1,50}$"
 
 
+def run_password_validators(password, user=None):
+    try:
+        password_validation.validate_password(password, user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(list(exc.messages))
 
 
-class UserSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ['id', 'first_name', 'last_name', 'email', 'phone_number', 'profile_picture', 'date_joined']
-        read_only_fields = ['id', 'email', 'date_joined']
-
-
-class UserRegistrationSerializer(serializers.ModelSerializer):
-    """Enhanced registration serializer matching React form fields"""
-    password1 = serializers.CharField(write_only=True, min_length=8)
-    password2 = serializers.CharField(write_only=True)
-
-    class Meta:
-        model = User
-        fields = ['first_name', 'last_name', 'email', 'mobile_phone',
-                  'password1', 'password2', 'profile_picture']
-        extra_kwargs = {
-            'profile_picture': {'required': False}
-        }
-
-    def validate_mobile_phone(self, value):
-        """Validate Egyptian phone number format"""
-        if not re.match(r'^01[0125][0-9]{8}$', value):
-            raise serializers.ValidationError(
-                "Enter a valid Egyptian phone number (e.g., 01XXXXXXXXX)."
-            )
-        return value
+class RegisterSerializer(serializers.Serializer):
+    first_name = serializers.RegexField(NAME_RE, max_length=50, error_messages={"invalid": "Enter a real name."})
+    last_name = serializers.RegexField(NAME_RE, max_length=50, error_messages={"invalid": "Enter a real name."})
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+    phone_number = serializers.RegexField(
+        r"^01[0125][0-9]{8}$",
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Use an Egyptian mobile number, like 01012345678."},
+    )
 
     def validate_email(self, value):
-        """Check if email already exists"""
-        if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("A user with this email already exists.")
-        return value
+        return value.strip().lower()
 
     def validate(self, attrs):
-        """Validate password confirmation"""
-        if attrs['password1'] != attrs['password2']:
-            raise serializers.ValidationError({
-                'password2': "Passwords do not match."
-            })
-
-        # Validate password strength
+        probe = User(email=attrs["email"], first_name=attrs["first_name"], last_name=attrs["last_name"])
         try:
-            validate_password(attrs['password1'])
-        except Exception as e:
-            raise serializers.ValidationError({
-                'password1': list(e.messages)
-            })
-
+            run_password_validators(attrs["password"], probe)
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({"password": exc.detail})
+        attrs["phone_number"] = attrs.get("phone_number") or None
         return attrs
 
-    def create(self, validated_data):
-        """Create user with proper password handling"""
-        # Remove password2 as it's not needed for user creation
-        validated_data.pop('password2')
-        password = validated_data.pop('password1')
 
-        # Auto-generate username from email
-        email = validated_data['email']
-        base_username = email.split('@')[0]
-        username = base_username
-        counter = 1
-        while User.objects.filter(username=username).exists():
-            username = f"{base_username}{counter}"
-            counter += 1
-
-        # Create inactive user (requires email activation)
-        user = User.objects.create_user(
-            username=username,
-            password=password,
-            is_active=False,  # Require email activation
-            **validated_data
-        )
-
-        return user
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
 
 
+class EmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
 
 
-class UserLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
-
-    def validate(self, attrs):
-        email = attrs.get('email')
-        password = attrs.get('password')
-
-        if email and password:
-            # Check if user exists
-            try:
-                user = User.objects.get(email=email)
-            except User.DoesNotExist:
-                raise serializers.ValidationError('No account found with this email address.')
-
-            # Check if user is active
-            if not user.is_active:
-                raise serializers.ValidationError('Account not activated.')
-
-            # Authenticate user
-            user = authenticate(email=email, password=password)
-            if not user:
-                raise serializers.ValidationError('Invalid email or password.')
-
-            attrs['user'] = user
-            return attrs
-        else:
-            raise serializers.ValidationError('Must include email and password.')
+class TokenSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=64)
+    token = serializers.CharField(max_length=128)
 
 
-class UserProfileEditSerializer(serializers.ModelSerializer):
-    """Serializer for profile editing (excluding email)"""
+class PasswordResetConfirmSerializer(TokenSerializer):
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(max_length=128, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class DeleteAccountSerializer(serializers.Serializer):
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class MeSerializer(serializers.ModelSerializer):
+    """The signed-in user's own profile. Email is read-only (it is the login)."""
+
+    first_name = serializers.RegexField(NAME_RE, max_length=50, error_messages={"invalid": "Enter a real name."})
+    last_name = serializers.RegexField(NAME_RE, max_length=50, error_messages={"invalid": "Enter a real name."})
+    phone_number = serializers.RegexField(
+        r"^01[0125][0-9]{8}$", required=False, allow_blank=True, allow_null=True,
+        error_messages={"invalid": "Use an Egyptian mobile number, like 01012345678."},
+    )  # fmt: skip
+    facebook_profile = serializers.RegexField(
+        r"^https://(www\.|m\.)?facebook\.com/[A-Za-z0-9.\-_/?=]{2,200}$", required=False, allow_blank=True, allow_null=True,
+        error_messages={"invalid": "Use a link that starts with https://facebook.com/"},
+    )  # fmt: skip
+    birthdate = serializers.DateField(required=False, allow_null=True)
+    country = serializers.CharField(max_length=60, required=False, allow_blank=True, allow_null=True)
+    avatar = serializers.SerializerMethodField()
+    profile_picture = serializers.FileField(write_only=True, required=False, allow_null=True)
+    name = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'mobile_phone', 'profile_picture',
-                  'birthdate', 'facebook_profile', 'country']
+        fields = [
+            "id", "email", "first_name", "last_name", "name", "phone_number", "birthdate",
+            "facebook_profile", "country", "avatar", "profile_picture", "is_staff", "date_joined",
+        ]  # fmt: skip
+        read_only_fields = ["id", "email", "is_staff", "date_joined"]
 
-    def validate_mobile_phone(self, value):
-        """Validate Egyptian phone number format"""
-        if value and not re.match(r'^01[0125][0-9]{8}$', value):
-            raise serializers.ValidationError(
-                "Enter a valid Egyptian phone number (e.g., 01XXXXXXXXX)."
-            )
+    def get_avatar(self, obj):
+        return absolute(self.context.get("request"), obj.profile_picture)
+
+    def get_name(self, obj):
+        return obj.get_full_name() or obj.username
+
+    def validate_profile_picture(self, value):
+        return clean_image(value, min_side=96) if value else None
+
+    def validate_phone_number(self, value):
+        return value or None
+
+    def validate_country(self, value):
+        return clean_text(value) or None
+
+    def validate_birthdate(self, value):
+        from datetime import date
+
+        if value and not (date(1900, 1, 1) <= value <= date.today()):
+            raise serializers.ValidationError("Enter a real birth date.")
         return value
 
-    def validate_facebook_profile(self, value):
-        """Validate Facebook profile URL"""
-        if value and value.strip():
-            if not (value.startswith('http://') or value.startswith('https://')):
-                return f"https://{value}"
-        return value
-
-
-# FIXED: Move these serializers to avoid circular imports
-class UserProjectsSerializer(serializers.Serializer):
-    """Serializer for user's projects - using Serializer to avoid circular import"""
-    id = serializers.IntegerField()
-    title = serializers.CharField()
-    details = serializers.CharField()
-    total_target = serializers.DecimalField(max_digits=10, decimal_places=2)
-    total_donations = serializers.DecimalField(max_digits=10, decimal_places=2)
-    created_at = serializers.DateTimeField()
-    end_time = serializers.DateTimeField()
-    is_featured = serializers.BooleanField()
-
-
-class UserDonationsSerializer(serializers.Serializer):
-    """Serializer for user's donations - using Serializer to avoid circular import"""
-    id = serializers.IntegerField()
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2)
-    donation_date = serializers.DateTimeField()
-    project_title = serializers.CharField()
+    def update(self, instance, validated):
+        if "profile_picture" in validated:
+            new = validated.pop("profile_picture")
+            if instance.profile_picture:
+                instance.profile_picture.delete(save=False)
+            instance.profile_picture = new
+        return super().update(instance, validated)

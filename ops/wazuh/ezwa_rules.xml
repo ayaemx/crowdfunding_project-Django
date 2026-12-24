@@ -1,0 +1,89 @@
+<!--
+  Wazuh rules for Ezwa's security events (JSON lines from the logger "ezwa.security").
+  Install: copy to /var/ossec/etc/rules/ezwa_rules.xml on the manager and restart it.
+  Collect: point the agent at the log file with <log_format>json</log_format>.
+  Try one: /var/ossec/bin/wazuh-logtest, then paste a line from sample_events.jsonl.
+  The event names are kept in step with the code by tests/test_observability.py.
+-->
+<group name="ezwa,web,">
+  <rule id="110100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="app">^ezwa$</field>
+    <field name="log">^ezwa.security$</field>
+    <description>Ezwa security event</description>
+  </rule>
+
+  <rule id="110101" level="5">
+    <if_sid>110100</if_sid>
+    <field name="event">^login_failed$</field>
+    <description>Ezwa: failed sign-in from $(ip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="110102" level="10" frequency="8" timeframe="120" ignore="60">
+    <if_matched_sid>110101</if_matched_sid>
+    <same_field>ip</same_field>
+    <description>Ezwa: password guessing from one address, $(ip)</description>
+    <mitre><id>T1110.001</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <rule id="110103" level="12" frequency="8" timeframe="600" ignore="300">
+    <if_matched_sid>110101</if_matched_sid>
+    <same_field>account</same_field>
+    <different_field>ip</different_field>
+    <description>Ezwa: one account attacked from many addresses, account $(account)</description>
+    <mitre><id>T1110.004</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <rule id="110104" level="10">
+    <if_sid>110100</if_sid>
+    <field name="event">^login_blocked$</field>
+    <description>Ezwa: sign-in paused after repeated failures, account $(account)</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+
+  <rule id="110105" level="3">
+    <if_sid>110100</if_sid>
+    <field name="event">^login_ok$</field>
+    <description>Ezwa: sign-in from $(ip)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="110106" level="6">
+    <if_sid>110100</if_sid>
+    <field name="event">^rate_limited$</field>
+    <description>Ezwa: rate limit reached by $(ip) on $(path)</description>
+  </rule>
+
+  <rule id="110107" level="7">
+    <if_sid>110100</if_sid>
+    <field name="event">^probe$</field>
+    <description>Ezwa: scanner looking for exposed files, $(path) from $(ip)</description>
+    <mitre><id>T1595</id></mitre>
+    <group>recon,</group>
+  </rule>
+
+  <rule id="110108" level="5">
+    <if_sid>110100</if_sid>
+    <field name="event">^forbidden$</field>
+    <description>Ezwa: refused request to $(path) from $(ip)</description>
+    <group>access_denied,</group>
+  </rule>
+
+  <rule id="110109" level="10" frequency="10" timeframe="120" ignore="60">
+    <if_matched_sid>110108</if_matched_sid>
+    <same_field>ip</same_field>
+    <description>Ezwa: $(ip) keeps trying things it isn't allowed to do</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+
+  <rule id="110110" level="4">
+    <if_sid>110100</if_sid>
+    <field name="event">^password_reset$|^password_changed$|^account_deleted$</field>
+    <description>Ezwa: account change ($(event)), account $(account)</description>
+    <group>account_changed,</group>
+  </rule>
+</group>

@@ -1,83 +1,89 @@
 from rest_framework import serializers
-from django.contrib.auth import get_user_model
+
+from projects.serializers import clean_text, person
+
 from .models import Comment, CommentReport
 
-User = get_user_model()
+HIDE_AFTER_REPORTS = 3
 
 
-class CommentUserSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ['id', 'first_name', 'last_name', 'profile_picture']
-        read_only_fields = ['id', 'first_name', 'last_name', 'profile_picture']
+def visible(comment) -> bool:
+    return not comment.is_hidden_by_admin and comment.moderation_status != "rejected" and comment.report_count < HIDE_AFTER_REPORTS
 
 
-class CommentReplySerializer(serializers.ModelSerializer):
-    """Serializer for comment replies"""
-    user = CommentUserSerializer(read_only=True)
-
-    class Meta:
-        model = Comment
-        fields = ['id', 'content', 'user', 'created_at', 'parent']
-        read_only_fields = ['id', 'created_at', 'user']
+def listed(comment, my_reports) -> bool:
+    """Hidden comments disappear, except that a reporter keeps a note where theirs was."""
+    return visible(comment) or my_reports.get(comment.id) in ("pending", "approved")
 
 
 class CommentSerializer(serializers.ModelSerializer):
-    """Main comment serializer - FIXED to filter reported replies"""
-    user = CommentUserSerializer(read_only=True)
+    author = serializers.SerializerMethodField()
     replies = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+    my_report = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
-        fields = ['id', 'content', 'user', 'created_at', 'parent', 'replies']
-        read_only_fields = ['id', 'created_at', 'user']
+        fields = ["id", "content", "author", "created_at", "parent", "replies", "can_delete", "my_report"]
+
+    def get_author(self, obj):
+        return person(obj.user, self.context.get("request"))
+
+    def get_can_delete(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        return bool(user and user.is_authenticated and (user.id == obj.user_id or user.is_staff))
+
+    def get_my_report(self, obj):
+        """The state of this visitor's own report (pending, approved, dismissed), or None."""
+        return self.context.get("my_reports", {}).get(obj.id)
 
     def get_replies(self, obj):
-        """Get replies for parent comments only - FILTER OUT REPORTED REPLIES"""
-        if obj.parent is None:  # Only get replies for parent comments
-            # CRITICAL: Filter out reported replies
-            replies = obj.replies.filter(is_reported=False)
+        if obj.parent_id is not None:
+            return []
+        my_reports = self.context.get("my_reports", {})
+        replies = [r for r in obj.replies.all() if listed(r, my_reports)] if visible(obj) else []
+        replies.sort(key=lambda r: r.created_at)
+        return CommentSerializer(replies, many=True, context=self.context).data
 
-            # Staff can see reported replies for moderation
-            request = self.context.get('request')
-            if request and request.user.is_authenticated and request.user.is_staff:
-                replies = obj.replies.all()
-
-            replies = replies.order_by('created_at')
-            return CommentReplySerializer(replies, many=True, context=self.context).data
-        return []
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if not visible(obj):
+            data.update(content="", can_delete=False)  # the text itself is never sent once hidden
+        return data
 
 
 class CommentCreateSerializer(serializers.ModelSerializer):
-    """Simplified serializer for comment creation"""
+    content = serializers.CharField(min_length=2, max_length=1000)
 
     class Meta:
         model = Comment
-        fields = ['content', 'parent']
+        fields = ["content", "parent"]
 
     def validate_content(self, value):
-        """Basic content validation"""
-        if not value or not value.strip():
-            raise serializers.ValidationError("Comment content cannot be empty")
-        return value.strip()
+        value = clean_text(value)
+        if len(value) < 2:
+            raise serializers.ValidationError("Write a little more.")
+        return value
+
+    def validate_parent(self, parent):
+        project = self.context["project"]
+        if parent is None:
+            return None
+        if parent.project_id != project.id:
+            raise serializers.ValidationError("You can only reply to comments on this campaign.")
+        if parent.parent_id is not None:
+            raise serializers.ValidationError("Replies can't be nested further.")
+        if not visible(parent):
+            raise serializers.ValidationError("That comment is no longer available.")
+        return parent
 
 
 class CommentReportSerializer(serializers.ModelSerializer):
+    description = serializers.CharField(min_length=5, max_length=500)
+
     class Meta:
         model = CommentReport
-        fields = ['comment', 'reporter', 'report_type', 'description']
-
-    def validate_report_type(self, value):
-        """Validate report type"""
-        valid_types = ['inappropriate_content', 'spam', 'fraud', 'copyright', 'harassment', 'other']
-        if value not in valid_types:
-            raise serializers.ValidationError("Invalid report type")
-        return value
+        fields = ["report_type", "description"]
 
     def validate_description(self, value):
-        """Validate description"""
-        if not value or not value.strip():
-            raise serializers.ValidationError("Description is required")
-        if len(value.strip()) < 10:
-            raise serializers.ValidationError("Description must be at least 10 characters long")
-        return value.strip()
+        return clean_text(value)
