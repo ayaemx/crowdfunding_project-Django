@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, v2]
@@ -9,6 +12,15 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    services:
+      postgres:   # the same database as production: SQLite forgives things Postgres doesn't
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +32,9 @@ jobs:
         env:
           DJANGO_TESTING: "1"
           DJANGO_SECRET_KEY: ci-secret-key
+      - run: python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_TESTING: "1"
       - run: python manage.py test
         env:
           DJANGO_TESTING: "1"
@@ -41,3 +56,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the secret scan reads the whole history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Known vulnerabilities in Python packages
+        # Ignored: a crash in Pillow's ImageMath, which this app never calls, with no fixed
+        # release on PyPI yet (24 Dec 2026). Remove the exception once Pillow 13.1 is out.
+        run: pip install pip-audit bandit && pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+      - name: Unsafe patterns in our own code
+        run: bandit -q -r . -x ./tests,./frontend,./node_modules -ll
+      - name: Known vulnerabilities in the frontend's packages
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Secrets in the code or its history
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.2 git /repo --redact --no-banner
